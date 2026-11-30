@@ -1,13 +1,13 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
 	"github.com/strangecousinwst/goworkout/internal/store"
 	"github.com/strangecousinwst/goworkout/internal/tokens"
 	"github.com/strangecousinwst/goworkout/internal/utils"
-	"golang.org/x/net/context"
 )
 
 type UserMiddleware struct {

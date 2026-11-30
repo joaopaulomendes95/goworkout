@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -15,6 +14,7 @@ import (
 	"github.com/strangecousinwst/goworkout/internal/database"
 	"github.com/strangecousinwst/goworkout/internal/middleware"
 	"github.com/strangecousinwst/goworkout/internal/store"
+	"github.com/strangecousinwst/goworkout/internal/utils"
 	"github.com/strangecousinwst/goworkout/migrations"
 )
 
@@ -82,6 +82,10 @@ func NewServer() *http.Server {
 }
 
 func (s *Server) healthHandler(w http.ResponseWriter, r *http.Request) {
-	jsonResp, _ := json.Marshal(s.db.Health())
-	_, _ = w.Write(jsonResp)
+	if err := s.db.Ping(); err != nil {
+		utils.WriteJSON(w, http.StatusServiceUnavailable, utils.Envelope{"status": "down"})
+		return
+	}
+
+	utils.WriteJSON(w, http.StatusOK, utils.Envelope{"status": "up"})
 }

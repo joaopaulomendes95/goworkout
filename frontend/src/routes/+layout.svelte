@@ -1,28 +1,56 @@
 <script lang="ts">
 	import '../app.css';
-	let { data, children } = $props();
+	import { onNavigate } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import SiteMenu from '#lib/components/SiteMenu.svelte';
+	import { browser } from '$app/env';
+	import { startValidation } from '#lib/validation';
+	import type { LayoutProps } from './$types';
+
+	let { data, children }: LayoutProps = $props();
+
+	// Native validation state (aria-invalid, announcements) handled once for the whole app.
+	$effect(() => {
+		if (!browser) return;
+		return startValidation();
+	});
+
+	// Cross-fade between pages when the browser supports view transitions and the user has
+	// not asked for reduced motion.
+	onNavigate((navigation) => {
+		if (!document.startViewTransition) return;
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+		return new Promise((resolve) => {
+			document.startViewTransition(async () => {
+				resolve();
+				await navigation.complete;
+			});
+		});
+	});
 </script>
 
-<div class="min-h-screen bg-gray-900 text-white">
+<a
+	href="#main"
+	class="sr-only rounded bg-blue-600 px-4 py-2 text-white focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
+>
+	Skip to content
+</a>
+
+<div class="min-h-dvh bg-gray-900 text-white">
 	<header class="bg-gray-800 shadow-md">
-		<nav class="container mx-auto flex items-center justify-between px-4 py-3">
-			<a href="/" class="text-xl font-bold text-blue-400 hover:text-blue-300">Go Workout</a>
-			<div>
-				{#if data.authenticated}
-					<a href="/workouts" class="px-3 py-2 hover:text-blue-300">Workouts</a>
-					<a href="/profile" class="px-3 py-2 hover:text-blue-300">Profile</a>
-					<form method="POST" action="/logout" class="inline">
-						<button type="submit" class="px-3 py-2 hover:text-red-400">Logout</button>
-					</form>
-				{:else}
-					<a href="/login" class="px-3 py-2 hover:text-blue-300">Login</a>
-					<a href="/register" class="px-3 py-2 hover:text-blue-300">Register</a>
-				{/if}
-			</div>
-		</nav>
+		<div class="container mx-auto flex flex-wrap items-center justify-between gap-x-4 px-4 py-2">
+			<a
+				href={resolve('/')}
+				class="inline-flex min-h-12 items-center text-xl font-bold text-blue-400 hover:text-blue-300"
+			>
+				Go Workout
+			</a>
+			<SiteMenu authenticated={data.authenticated} />
+		</div>
 	</header>
 
-	<main class="container mx-auto p-4">
+	<main id="main" class="container mx-auto p-4">
 		{@render children()}
 	</main>
 

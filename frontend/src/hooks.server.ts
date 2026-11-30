@@ -1,22 +1,31 @@
-import { type Handle } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { getUserForToken } from '#lib/server/api';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const token = event.cookies.get('auth_token');
 
+	let user;
+	let apiReachable = true;
+
 	if (token) {
-		event.locals.token = token;
-		event.locals.authenticated = true; // If user data can't be fetched, treat as not authenticated for session.
-		event.locals.user = undefined; // If user data can't be fetched, treat as not authenticated for session.
-	} else {
-		event.locals.authenticated = false; // If user data can't be fetched, treat as not authenticated for session.
-		event.locals.token = undefined;
-		event.locals.user = undefined; // If user data can't be fetched, treat as not authenticated for session.
+		try {
+			user = await getUserForToken(token);
+		} catch (error) {
+			// The API is down or restarting. Keep the cookie and render as anonymous, so an
+			// API restart neither logs everyone out nor turns every page into a 500.
+			console.error('[hooks] could not verify the session:', error);
+			apiReachable = false;
+		}
 	}
 
-	// If /users/me endpoint doesn't exist, and you only want to check for token presence:
-	// if (token && !event.locals.user) { // If token exists but user wasn't fetched (e.g. no /users/me)
-	//   event.locals.authenticated = true; // Optimistically set, API calls will validate
-	// }
+	// A cookie alone proves nothing: only a token the API rejects gets cleared.
+	if (token && apiReachable && !user) {
+		event.cookies.delete('auth_token', { path: '/' });
+	}
+
+	event.locals.token = user ? token : undefined;
+	event.locals.user = user;
+	event.locals.authenticated = !!user;
 
 	return await resolve(event);
 };

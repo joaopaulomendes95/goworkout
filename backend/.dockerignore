@@ -1,0 +1,6 @@
+tmp/
+main
+.env
+*.log
+Dockerfile*
+.dockerignore

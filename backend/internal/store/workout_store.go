@@ -8,7 +8,7 @@ type Workout struct {
 	Title           string         `json:"title"`
 	Description     string         `json:"description"`
 	DurationMinutes int            `json:"duration_minutes"`
-	CaloriesBurned  int            `json:"calorties_burned"`
+	CaloriesBurned  int            `json:"calories_burned"`
 	Entries         []WorkoutEntry `json:"entries"`
 }
 
@@ -33,13 +33,13 @@ func NewPostgresWorkoutStore(db *sql.DB) *PostgresWorkoutStore {
 	}
 }
 
+// Every method takes the caller's user ID: a workout is only ever visible to its owner.
 type WorkoutStore interface {
 	CreateWorkout(*Workout) (*Workout, error)
-	GetWorkoutByID(id int) (*Workout, error)
+	GetWorkoutByID(id, userID int) (*Workout, error)
 	UpdateWorkout(*Workout) error
-	DeleteWorkout(id int) error
-	GetWorkoutOwner(id int) (int, error)
-	GetWorkoutsForUser(id int) ([]Workout, error)
+	DeleteWorkout(id, userID int) error
+	GetWorkoutsForUser(userID, limit int) ([]Workout, error)
 }
 
 func (s *PostgresWorkoutStore) CreateWorkout(workout *Workout) (*Workout, error) {
@@ -52,7 +52,7 @@ func (s *PostgresWorkoutStore) CreateWorkout(workout *Workout) (*Workout, error)
 	query := `
 	INSERT INTO workouts (user_id, title, description, duration_minutes, calories_burned)
 	VALUES ($1, $2, $3, $4, $5)
-	RETURNING ID
+	RETURNING id
 	`
 
 	err = tx.QueryRow(
@@ -104,26 +104,34 @@ func (s *PostgresWorkoutStore) CreateWorkout(workout *Workout) (*Workout, error)
 	return workout, nil
 }
 
-func (pg *PostgresWorkoutStore) GetWorkoutByID(id int) (*Workout, error) {
+func (pg *PostgresWorkoutStore) GetWorkoutByID(id, userID int) (*Workout, error) {
 	workout := &Workout{}
+	var description sql.NullString
+
 	query := `
-	SELECT id, title, description, duration_minutes, calories_burned
+	SELECT id, user_id, title, description, duration_minutes, calories_burned
 	FROM workouts
-	WHERE id = $1
+	WHERE id = $1 AND user_id = $2
 	`
 
-	err := pg.db.QueryRow(query, id).Scan(&workout.ID, &workout.Title, &workout.Description, &workout.DurationMinutes, &workout.CaloriesBurned)
+	err := pg.db.QueryRow(query, id, userID).Scan(
+		&workout.ID,
+		&workout.UserID,
+		&workout.Title,
+		&description,
+		&workout.DurationMinutes,
+		&workout.CaloriesBurned,
+	)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
-
 	if err != nil {
 		return nil, err
 	}
+	workout.Description = description.String
 
-	// get the entries
 	entryQuery := `
-	SELECT id, exercise_name, sets, reps, duration_seconds, weight, notes, order_index
+	SELECT workout_id, id, exercise_name, sets, reps, duration_seconds, weight, notes, order_index
 	FROM workout_entries
 	WHERE workout_id = $1
 	ORDER BY order_index
@@ -135,23 +143,12 @@ func (pg *PostgresWorkoutStore) GetWorkoutByID(id int) (*Workout, error) {
 	}
 	defer rows.Close()
 
-	for rows.Next() {
-		var entry WorkoutEntry
-		err := rows.Scan(
-			&entry.ID,
-			&entry.ExerciseName,
-			&entry.Sets,
-			&entry.Reps,
-			&entry.DurationSeconds,
-			&entry.Weight,
-			&entry.Notes,
-			&entry.OrderIndex,
-		)
-		if err != nil {
-			return nil, err
-		}
-		workout.Entries = append(workout.Entries, entry)
+	entries, err := scanEntries(rows)
+	if err != nil {
+		return nil, err
 	}
+
+	workout.Entries = entries[workout.ID]
 
 	return workout, nil
 }
@@ -165,11 +162,12 @@ func (pg *PostgresWorkoutStore) UpdateWorkout(workout *Workout) error {
 
 	query := `
 	UPDATE workouts
-	SET title = $1, description = $2, duration_minutes = $3, calories_burned = $4
-	WHERE id = $5
+	SET title = $1, description = $2, duration_minutes = $3, calories_burned = $4,
+		updated_at = CURRENT_TIMESTAMP
+	WHERE id = $5 AND user_id = $6
 	`
 
-	result, err := tx.Exec(query, workout.Title, workout.Description, workout.DurationMinutes, workout.CaloriesBurned, workout.ID)
+	result, err := tx.Exec(query, workout.Title, workout.Description, workout.DurationMinutes, workout.CaloriesBurned, workout.ID, workout.UserID)
 	if err != nil {
 		return err
 	}
@@ -212,13 +210,13 @@ func (pg *PostgresWorkoutStore) UpdateWorkout(workout *Workout) error {
 	return tx.Commit()
 }
 
-func (pg *PostgresWorkoutStore) DeleteWorkout(id int) error {
+func (pg *PostgresWorkoutStore) DeleteWorkout(id, userID int) error {
 	query := `
 	DELETE FROM workouts
-	WHERE id = $1
+	WHERE id = $1 AND user_id = $2
 	`
 
-	result, err := pg.db.Exec(query, id)
+	result, err := pg.db.Exec(query, id, userID)
 	if err != nil {
 		return err
 	}
@@ -234,89 +232,122 @@ func (pg *PostgresWorkoutStore) DeleteWorkout(id int) error {
 	return nil
 }
 
-func (pg *PostgresWorkoutStore) GetWorkoutOwner(workoutID int) (int, error) {
-	var userID int
-
+// GetWorkoutsForUser returns the user's newest `limit` workouts with their entries.
+// One query: the subquery picks the page, the join brings its entries, so the read is
+// consistent and does not open one query per workout.
+func (pg *PostgresWorkoutStore) GetWorkoutsForUser(userID, limit int) ([]Workout, error) {
 	query := `
-	SELECT user_id
-	FROM workouts
-	WHERE id = $1
+	SELECT w.id, w.user_id, w.title, w.description, w.duration_minutes, w.calories_burned,
+	       e.id, e.exercise_name, e.sets, e.reps, e.duration_seconds, e.weight, e.notes, e.order_index
+	FROM (
+		SELECT id, user_id, title, description, duration_minutes, calories_burned
+		FROM workouts
+		WHERE user_id = $1
+		ORDER BY id DESC
+		LIMIT $2
+	) w
+	LEFT JOIN workout_entries e ON e.workout_id = w.id
+	ORDER BY w.id DESC, e.order_index
 	`
 
-	err := pg.db.QueryRow(query, workoutID).Scan(&userID)
-	if err != nil {
-		return 0, err
-	}
-
-	return userID, nil
-}
-
-func (pg *PostgresWorkoutStore) GetWorkoutsForUser(userID int) ([]Workout, error) {
-	query := `
-    SELECT id, user_id, title, description, duration_minutes, calories_burned
-    FROM workouts
-    WHERE user_id = $1
-    ORDER BY created_at DESC
-    `
-
-	rows, err := pg.db.Query(query, userID)
+	rows, err := pg.db.Query(query, userID, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
 	var workouts []Workout
+	index := make(map[int]int, limit)
+
 	for rows.Next() {
 		var w Workout
+		var description, exerciseName, notes sql.NullString
+		var entryID, sets, reps, durationSeconds, orderIndex sql.NullInt64
+		var weight sql.NullFloat64
+
 		err := rows.Scan(
 			&w.ID,
 			&w.UserID,
 			&w.Title,
-			&w.Description,
+			&description,
 			&w.DurationMinutes,
 			&w.CaloriesBurned,
+			&entryID,
+			&exerciseName,
+			&sets,
+			&reps,
+			&durationSeconds,
+			&weight,
+			&notes,
+			&orderIndex,
 		)
 		if err != nil {
 			return nil, err
 		}
 
-		// For each workout, you might want to fetch its entries as well
-		// This makes the response more complete but adds N+1 query potential if not careful
-		// Option 1: Fetch entries here (N+1 potential)
-		entryQuery := `SELECT id, exercise_name, sets, reps, duration_seconds, weight, notes, order_index FROM workout_entries WHERE workout_id = $1 ORDER BY order_index`
-		entryRows, entryErr := pg.db.Query(entryQuery, w.ID)
-		if entryErr != nil {
-			// Log error, decide if you want to return partial data or full error
-			return nil, entryErr
+		i, seen := index[w.ID]
+		if !seen {
+			w.Description = description.String
+			workouts = append(workouts, w)
+			i = len(workouts) - 1
+			index[w.ID] = i
 		}
-		defer entryRows.Close()
 
-		var entries []WorkoutEntry
-		for entryRows.Next() {
-			var entry WorkoutEntry
-			scanErr := entryRows.Scan(
-				&entry.ID,
-				&entry.ExerciseName,
-				&entry.Sets,
-				&entry.Reps,
-				&entry.DurationSeconds,
-				&entry.Weight,
-				&entry.Notes,
-				&entry.OrderIndex,
-			)
-			if scanErr != nil {
-				return nil, scanErr
-			}
-			entries = append(entries, entry)
+		// A workout with no entries produces one row with all entry columns NULL.
+		if !entryID.Valid {
+			continue
 		}
-		w.Entries = entries
-		// End Option 1
 
-		workouts = append(workouts, w)
-	}
-	if err = rows.Err(); err != nil { // Check for errors during iteration
-		return nil, err
+		entry := WorkoutEntry{
+			ID:           int(entryID.Int64),
+			ExerciseName: exerciseName.String,
+			Sets:         int(sets.Int64),
+			Notes:        notes.String,
+			OrderIndex:   int(orderIndex.Int64),
+		}
+		if reps.Valid {
+			v := int(reps.Int64)
+			entry.Reps = &v
+		}
+		if durationSeconds.Valid {
+			v := int(durationSeconds.Int64)
+			entry.DurationSeconds = &v
+		}
+		if weight.Valid {
+			v := weight.Float64
+			entry.Weight = &v
+		}
+		workouts[i].Entries = append(workouts[i].Entries, entry)
 	}
 
-	return workouts, nil
+	return workouts, rows.Err()
+}
+
+// scanEntries reads rows selected as:
+// workout_id, id, exercise_name, sets, reps, duration_seconds, weight, notes, order_index
+func scanEntries(rows *sql.Rows) (map[int][]WorkoutEntry, error) {
+	byWorkout := make(map[int][]WorkoutEntry)
+	for rows.Next() {
+		var workoutID int
+		var entry WorkoutEntry
+		var notes sql.NullString
+		err := rows.Scan(
+			&workoutID,
+			&entry.ID,
+			&entry.ExerciseName,
+			&entry.Sets,
+			&entry.Reps,
+			&entry.DurationSeconds,
+			&entry.Weight,
+			&notes,
+			&entry.OrderIndex,
+		)
+		if err != nil {
+			return nil, err
+		}
+		entry.Notes = notes.String
+		byWorkout[workoutID] = append(byWorkout[workoutID], entry)
+	}
+
+	return byWorkout, rows.Err()
 }

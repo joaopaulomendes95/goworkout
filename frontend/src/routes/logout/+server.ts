@@ -1,12 +1,14 @@
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { apiFetch } from '#lib/server/api';
 
 export const POST: RequestHandler = async ({ cookies, locals }) => {
-	cookies.delete('auth_token', { path: '/' });
-	locals.user = undefined;
-	locals.token = undefined;
-	locals.authenticated = false;
+	// Revoke the token on the API too, so it cannot be reused after logout.
+	if (locals.token) {
+		await apiFetch('/tokens/authentication', locals.token, { method: 'DELETE' }).catch(() => {});
+	}
 
-	// Redirect to login page after logout
+	cookies.delete('auth_token', { path: '/' });
+
 	throw redirect(303, '/login');
 };

@@ -6,11 +6,75 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/strangecousinwst/goworkout/internal/middleware"
 	"github.com/strangecousinwst/goworkout/internal/store"
 	"github.com/strangecousinwst/goworkout/internal/utils"
 )
+
+const (
+	defaultWorkoutLimit = 20
+	maxWorkoutLimit     = 200
+)
+
+// workoutLimit reads ?limit= from the request, clamped to something a page can render.
+func workoutLimit(r *http.Request) int {
+	raw := r.URL.Query().Get("limit")
+	if raw == "" {
+		return defaultWorkoutLimit
+	}
+
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return defaultWorkoutLimit
+	}
+	if n > maxWorkoutLimit {
+		return maxWorkoutLimit
+	}
+	return n
+}
+
+// validateWorkout rejects values the database would otherwise reject with a 500.
+func validateWorkout(workout *store.Workout) error {
+	if strings.TrimSpace(workout.Title) == "" {
+		return errors.New("title is required")
+	}
+	if len(workout.Title) > 255 {
+		return errors.New("title must be at most 255 characters")
+	}
+	if workout.DurationMinutes < 0 || workout.CaloriesBurned < 0 {
+		return errors.New("duration and calories cannot be negative")
+	}
+
+	for _, entry := range workout.Entries {
+		if strings.TrimSpace(entry.ExerciseName) == "" {
+			return errors.New("each entry needs an exercise name")
+		}
+		if len(entry.ExerciseName) > 255 {
+			return errors.New("exercise name must be at most 255 characters")
+		}
+		if entry.Sets < 1 {
+			return errors.New("each entry needs at least one set")
+		}
+		// Mirrors the valid_workout_entry constraint: exactly one of reps or duration.
+		if (entry.Reps == nil) == (entry.DurationSeconds == nil) {
+			return errors.New("each entry needs sets of reps or a duration, not both")
+		}
+		if entry.Reps != nil && *entry.Reps < 0 {
+			return errors.New("reps cannot be negative")
+		}
+		if entry.DurationSeconds != nil && *entry.DurationSeconds < 0 {
+			return errors.New("duration cannot be negative")
+		}
+		if entry.Weight != nil && (*entry.Weight < 0 || *entry.Weight > 999.99) {
+			return errors.New("weight must be between 0 and 999.99")
+		}
+	}
+
+	return nil
+}
 
 type WorkoutAPI struct {
 	workoutStore store.WorkoutStore
@@ -36,7 +100,7 @@ func (wh *WorkoutAPI) HandleGetUserWorkouts(w http.ResponseWriter, r *http.Reque
 
 	wh.logger.Printf("INFO: [WorkoutAPI.HandleGetUserWorkouts] Fetching workouts for user ID: %d", currentUser.ID)
 
-	workouts, err := wh.workoutStore.GetWorkoutsForUser(currentUser.ID)
+	workouts, err := wh.workoutStore.GetWorkoutsForUser(currentUser.ID, workoutLimit(r))
 	if err != nil {
 		wh.logger.Printf("ERROR: [WorkoutAPI.HandleGetUserWorkouts] Failed to get workouts for user ID %d: %v", currentUser.ID, err)
 		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "Failed to retrieve workouts"})
@@ -48,9 +112,6 @@ func (wh *WorkoutAPI) HandleGetUserWorkouts(w http.ResponseWriter, r *http.Reque
 	}
 
 	wh.logger.Printf("INFO: [WorkoutAPI.HandleGetUserWorkouts] Successfully fetched %d workouts for user ID: %d", len(workouts), currentUser.ID)
-	// Your SvelteKit frontend expects an array directly, or an object with a "workouts" key.
-	// Let's assume it expects an object like {"workouts": [...]} based on your SvelteKit load function.
-	// If it expects a direct array, change WriteJSON to: utils.WriteJSON(w, http.StatusOK, workouts)
 	utils.WriteJSON(w, http.StatusOK, utils.Envelope{"workouts": workouts})
 }
 
@@ -62,10 +123,17 @@ func (wh *WorkoutAPI) HandleGetWorkoutByID(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	workout, err := wh.workoutStore.GetWorkoutByID(workoutID)
+	currentUser := middleware.GetUser(r)
+
+	workout, err := wh.workoutStore.GetWorkoutByID(workoutID, currentUser.ID)
 	if err != nil {
 		wh.logger.Printf("ERROR: getWorkoutByID: %v", err)
-		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "invalid server error"})
+		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
+		return
+	}
+
+	if workout == nil {
+		utils.WriteJSON(w, http.StatusNotFound, utils.Envelope{"error": "workout not found"})
 		return
 	}
 
@@ -82,8 +150,15 @@ func (wh *WorkoutAPI) HandleCreateWorkout(w http.ResponseWriter, r *http.Request
 	}
 
 	currentUser := middleware.GetUser(r)
-	if currentUser == nil || currentUser == store.AnonymousUser {
-		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "you must be logged in"})
+	if currentUser == nil || currentUser.IsAnonymous() {
+		utils.WriteJSON(w, http.StatusUnauthorized, utils.Envelope{"error": "you must be logged in"})
+		return
+	}
+
+	err = validateWorkout(&workout)
+	if err != nil {
+		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": err.Error()})
+		return
 	}
 
 	workout.UserID = currentUser.ID
@@ -106,7 +181,13 @@ func (wh *WorkoutAPI) HandleUpdateWorkoutByID(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	existingWorkout, err := wh.workoutStore.GetWorkoutByID(workoutID)
+	currentUser := middleware.GetUser(r)
+	if currentUser == nil || currentUser.IsAnonymous() {
+		utils.WriteJSON(w, http.StatusUnauthorized, utils.Envelope{"error": "you must be logged in"})
+		return
+	}
+
+	existingWorkout, err := wh.workoutStore.GetWorkoutByID(workoutID, currentUser.ID)
 	if err != nil {
 		wh.logger.Printf("ERROR: getWorkoutByID: %v", err)
 		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
@@ -114,11 +195,10 @@ func (wh *WorkoutAPI) HandleUpdateWorkoutByID(w http.ResponseWriter, r *http.Req
 	}
 
 	if existingWorkout == nil {
-		http.NotFound(w, r)
+		utils.WriteJSON(w, http.StatusNotFound, utils.Envelope{"error": "workout not found"})
 		return
 	}
 
-	// at this point we can assume we are able to find the workout
 	var updateWorkoutRequest struct {
 		Title           *string              `json:"title"`
 		Description     *string              `json:"description"`
@@ -150,30 +230,18 @@ func (wh *WorkoutAPI) HandleUpdateWorkoutByID(w http.ResponseWriter, r *http.Req
 		existingWorkout.Entries = updateWorkoutRequest.Entries
 	}
 
-	currentUser := middleware.GetUser(r)
-	if currentUser == nil || currentUser == store.AnonymousUser {
-		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "you must be logged in"})
-		return
-	}
-
-	workoutOwner, err := wh.workoutStore.GetWorkoutOwner(workoutID)
+	err = validateWorkout(existingWorkout)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			utils.WriteJSON(w, http.StatusNotFound, utils.Envelope{"error": "workout does not exist"})
-			return
-		}
-
-		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
-		return
-	}
-
-	if workoutOwner != currentUser.ID {
-		utils.WriteJSON(w, http.StatusForbidden, utils.Envelope{"error": "you do not have permission to update this workout"})
+		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": err.Error()})
 		return
 	}
 
 	err = wh.workoutStore.UpdateWorkout(existingWorkout)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.WriteJSON(w, http.StatusNotFound, utils.Envelope{"error": "workout not found"})
+			return
+		}
 		wh.logger.Printf("ERROR: updatingWorkout: %v", err)
 		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
 		return
@@ -191,30 +259,14 @@ func (wh *WorkoutAPI) HandleDeleteWorkoutByID(w http.ResponseWriter, r *http.Req
 	}
 
 	currentUser := middleware.GetUser(r)
-	if currentUser == nil || currentUser == store.AnonymousUser {
-		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "you must be logged in"})
+	if currentUser == nil || currentUser.IsAnonymous() {
+		utils.WriteJSON(w, http.StatusUnauthorized, utils.Envelope{"error": "you must be logged in"})
 		return
 	}
 
-	workoutOwner, err := wh.workoutStore.GetWorkoutOwner(workoutID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			utils.WriteJSON(w, http.StatusNotFound, utils.Envelope{"error": "workout does not exist"})
-			return
-		}
-
-		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
-		return
-	}
-
-	if workoutOwner != currentUser.ID {
-		utils.WriteJSON(w, http.StatusForbidden, utils.Envelope{"error": "you do not have permission to delete this workout"})
-		return
-	}
-
-	err = wh.workoutStore.DeleteWorkout(workoutID)
-	if err == sql.ErrNoRows {
-		http.Error(w, "workout not found", http.StatusNotFound)
+	err = wh.workoutStore.DeleteWorkout(workoutID, currentUser.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		utils.WriteJSON(w, http.StatusNotFound, utils.Envelope{"error": "workout not found"})
 		return
 	}
 

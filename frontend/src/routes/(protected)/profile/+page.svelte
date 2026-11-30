@@ -1,24 +1,85 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import type { PageProps } from './$types';
+	import Field from '#lib/components/Field.svelte';
+	import Notice from '#lib/components/Notice.svelte';
+	import { updateProfile } from '#lib/account.remote';
 
-	let { data }: { data: PageData } = $props();
+	let { data }: PageProps = $props();
+	const issues = $derived(updateProfile.fields.allIssues() ?? []);
 
-	let user = $derived(data.user);
+	// Seed the form fields from the load. This runs during SSR as well as on the client, so the
+	// rendered inputs carry the values and a browser without JavaScript submits them. Reading
+	// the load's value once at init is the point, hence the ignore.
+	// svelte-ignore state_referenced_locally
+	updateProfile.fields.username.set(data.profile.username);
+	// svelte-ignore state_referenced_locally
+	updateProfile.fields.email.set(data.profile.email);
+	// svelte-ignore state_referenced_locally
+	updateProfile.fields.bio.set(data.profile.bio ?? '');
 </script>
 
-<div class="space-y-4">
+<svelte:head>
+	<title>Profile · GoWorkout</title>
+</svelte:head>
+
+<div class="mx-auto max-w-md space-y-4">
 	<h1 class="text-2xl font-semibold">Profile</h1>
-	{#if user}
-		<div class="rounded-md bg-gray-800 p-4 shadow">
-			<p><strong>Username:</strong> {user.username}</p>
-			<p><strong>Email:</strong> {user.email}</p>
-			<p><strong>Bio:</strong> {user.bio || 'Not set'}</p>
-			<p><strong>Teste With user id:</strong> {user.id.toString()}</p>
-		</div>
-	{:else if data.authenticated}
-		<p>Loading user data...</p>
-		<p><strong>Teste With user id:</strong></p>
-	{:else}
-		<p>You are not logged in.</p>
-	{/if}
+
+	{#each issues as issue (issue.path.join('.'))}
+		<Notice kind="error">
+			{issue.path.length > 0 ? `${issue.path.join('.')}: ` : ''}{issue.message}
+		</Notice>
+	{/each}
+
+	<form {...updateProfile} class="space-y-4 rounded-md bg-gray-800 p-4 shadow">
+		<Field
+			label="Username"
+			for="username"
+			error={updateProfile.fields.username.issues()?.[0]?.message}
+		>
+			<input
+				{...updateProfile.fields.username.as('text')}
+				id="username"
+				required
+				minlength="3"
+				maxlength="20"
+				autocomplete="username"
+				autocapitalize="none"
+				autocorrect="off"
+				spellcheck="false"
+				class="field-input"
+			/>
+		</Field>
+
+		<Field label="Email" for="email" error={updateProfile.fields.email.issues()?.[0]?.message}>
+			<input
+				{...updateProfile.fields.email.as('email')}
+				id="email"
+				required
+				autocomplete="email"
+				autocapitalize="none"
+				autocorrect="off"
+				spellcheck="false"
+				class="field-input"
+			/>
+		</Field>
+
+		<Field label="Bio" for="bio" error={updateProfile.fields.bio.issues()?.[0]?.message}>
+			<textarea
+				{...updateProfile.fields.bio.as('text')}
+				id="bio"
+				rows="3"
+				class="field-textarea"
+				placeholder="Tell us a bit about yourself"></textarea>
+		</Field>
+
+		<button
+			type="submit"
+			disabled={updateProfile.pending > 0}
+			aria-busy={updateProfile.pending > 0}
+			class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+		>
+			{updateProfile.pending > 0 ? 'Saving…' : 'Save changes'}
+		</button>
+	</form>
 </div>

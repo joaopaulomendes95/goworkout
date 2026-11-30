@@ -6,16 +6,27 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/strangecousinwst/goworkout/internal/middleware"
 	"github.com/strangecousinwst/goworkout/internal/store"
 	"github.com/strangecousinwst/goworkout/internal/utils"
 )
+
+var emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`)
 
 type registerUserRequest struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
 	Bio      string `json:"bio"`
+}
+
+type updateUserRequest struct {
+	Username *string `json:"username"`
+	Email    *string `json:"email"`
+	Bio      *string `json:"bio"`
 }
 
 type UserAPI struct {
@@ -30,34 +41,54 @@ func NewUserAPI(userStore store.UserStore, logger *log.Logger) *UserAPI {
 	}
 }
 
-// TODO: Implement more validation
-func (h *UserAPI) ValidateRegisterRequest(req *registerUserRequest) error {
-	if req.Username == "" {
+func validateUsername(username string) error {
+	if username == "" {
 		return errors.New("username is required")
 	}
-	if len(req.Username) < 3 {
+	// Count characters, not bytes, so a non-ASCII name is not rejected for its byte length.
+	if utf8.RuneCountInString(username) < 3 {
 		return errors.New("username must be at least 3 characters long")
-	} else if len(req.Username) > 20 {
+	}
+	if utf8.RuneCountInString(username) > 20 {
 		return errors.New("username must be at most 20 characters long")
 	}
+	return nil
+}
 
-	if req.Email == "" {
+func validateEmail(email string) error {
+	if email == "" {
 		return errors.New("email is required")
 	}
-	if len(req.Email) < 5 {
+	if len(email) < 5 {
 		return errors.New("email must be at least 5 characters long")
-	} else if len(req.Email) > 50 {
-		return errors.New("username must be at most 50 characters long")
 	}
-	emailRegex := regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`)
-	if !emailRegex.MatchString(req.Email) {
+	if len(email) > 50 {
+		return errors.New("email must be at most 50 characters long")
+	}
+	if !emailRegex.MatchString(email) {
 		return errors.New("invalid email format")
 	}
+	return nil
+}
 
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+func (h *UserAPI) ValidateRegisterRequest(req *registerUserRequest) error {
+	if err := validateUsername(req.Username); err != nil {
+		return err
+	}
+	if err := validateEmail(req.Email); err != nil {
+		return err
+	}
 	if req.Password == "" {
 		return errors.New("password is required")
 	}
-
+	if len(req.Password) < 8 {
+		return errors.New("password must be at least 8 characters long")
+	}
 	return nil
 }
 
@@ -68,6 +99,7 @@ func (h *UserAPI) HandleRegisterUser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Printf("ERROR: decoding register request: %v", err)
 		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "invalid request payload"})
+		return
 	}
 
 	err = h.ValidateRegisterRequest(&req)
@@ -79,10 +111,7 @@ func (h *UserAPI) HandleRegisterUser(w http.ResponseWriter, r *http.Request) {
 	user := &store.User{
 		Username: req.Username,
 		Email:    req.Email,
-	}
-
-	if req.Bio != "" {
-		user.Bio = req.Bio
+		Bio:      req.Bio,
 	}
 
 	err = user.PasswordHash.Set(req.Password)
@@ -94,10 +123,63 @@ func (h *UserAPI) HandleRegisterUser(w http.ResponseWriter, r *http.Request) {
 
 	err = h.userStore.CreateUser(user)
 	if err != nil {
+		if isUniqueViolation(err) {
+			utils.WriteJSON(w, http.StatusConflict, utils.Envelope{"error": "username or email already taken"})
+			return
+		}
 		h.logger.Printf("ERROR: registering user: %v", err)
 		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
 		return
 	}
 
 	utils.WriteJSON(w, http.StatusCreated, utils.Envelope{"user": user})
+}
+
+// HandleGetCurrentUser returns the user behind the request token.
+func (h *UserAPI) HandleGetCurrentUser(w http.ResponseWriter, r *http.Request) {
+	utils.WriteJSON(w, http.StatusOK, utils.Envelope{"user": middleware.GetUser(r)})
+}
+
+// HandleUpdateCurrentUser edits the profile of the user behind the request token.
+func (h *UserAPI) HandleUpdateCurrentUser(w http.ResponseWriter, r *http.Request) {
+	var req updateUserRequest
+	err := json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		h.logger.Printf("ERROR: decoding update request: %v", err)
+		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "invalid request payload"})
+		return
+	}
+
+	user := middleware.GetUser(r)
+
+	if req.Username != nil {
+		if err := validateUsername(*req.Username); err != nil {
+			utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": err.Error()})
+			return
+		}
+		user.Username = *req.Username
+	}
+	if req.Email != nil {
+		if err := validateEmail(*req.Email); err != nil {
+			utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": err.Error()})
+			return
+		}
+		user.Email = *req.Email
+	}
+	if req.Bio != nil {
+		user.Bio = *req.Bio
+	}
+
+	err = h.userStore.UpdateUser(user)
+	if err != nil {
+		if isUniqueViolation(err) {
+			utils.WriteJSON(w, http.StatusConflict, utils.Envelope{"error": "username or email already taken"})
+			return
+		}
+		h.logger.Printf("ERROR: updating user: %v", err)
+		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
+		return
+	}
+
+	utils.WriteJSON(w, http.StatusOK, utils.Envelope{"user": user})
 }

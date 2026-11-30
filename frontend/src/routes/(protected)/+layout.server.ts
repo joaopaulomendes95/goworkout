@@ -1,14 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
-import type { BackendUser } from '$lib/types';
 
-export const load: LayoutServerLoad = async ({
-	url,
-	parent
-}: {
-	url: URL;
-	parent: () => Promise<{ authenticated: boolean; user: BackendUser | undefined }>;
-}) => {
+export const load: LayoutServerLoad = async ({ url, parent }) => {
 	const parentData = await parent();
 
 	if (!parentData.authenticated) {

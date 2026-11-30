@@ -1,9 +1,42 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/forms';
-@plugin '@tailwindcss/typography';
 
 @layer base {
+	:root {
+		color-scheme: dark;
+	}
+
 	html {
-		@apply bg-black text-white;
+		@apply bg-gray-900 text-white;
+	}
+}
+
+/* Visually hidden, still read by screen readers. */
+.visually-hidden:where(:not(:focus-within, :active)) {
+	position: absolute !important;
+	clip-path: inset(50%) !important;
+	overflow: hidden !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	border: 0 !important;
+	white-space: nowrap !important;
+}
+
+@layer components {
+	/* Every form control in the app, in one place. */
+	.field-input {
+		@apply block w-full rounded-md border border-gray-600 bg-gray-700 px-3 py-2 text-white placeholder-gray-500 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm;
+	}
+
+	.field-textarea {
+		@apply block w-full resize-y rounded-md border border-gray-600 bg-gray-700 px-3 py-2 text-white placeholder-gray-500 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm;
+	}
+
+	/* Error styling only after the user has interacted; :is() keeps the rule alive where
+	   :user-invalid is unsupported. */
+	:is(.field-input, .field-textarea):user-invalid {
+		@apply border-red-500 focus:border-red-500 focus:ring-red-500;
 	}
 }

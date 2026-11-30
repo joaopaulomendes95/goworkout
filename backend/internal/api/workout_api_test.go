@@ -1,0 +1,149 @@
+package api
+
+import (
+	"encoding/json"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/strangecousinwst/goworkout/internal/middleware"
+	"github.com/strangecousinwst/goworkout/internal/store"
+)
+
+type fakeWorkoutStore struct {
+	workout *store.Workout
+	err     error
+}
+
+func (f fakeWorkoutStore) CreateWorkout(w *store.Workout) (*store.Workout, error) {
+	return w, f.err
+}
+
+// Mirrors the real store: a workout is only returned when the caller owns it.
+func (f fakeWorkoutStore) GetWorkoutByID(id, userID int) (*store.Workout, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.workout == nil || f.workout.ID != id || f.workout.UserID != userID {
+		return nil, nil
+	}
+	return f.workout, nil
+}
+
+func (f fakeWorkoutStore) UpdateWorkout(*store.Workout) error { return f.err }
+func (f fakeWorkoutStore) DeleteWorkout(id, userID int) error { return f.err }
+func (f fakeWorkoutStore) GetWorkoutsForUser(int, int) ([]store.Workout, error) {
+	return nil, f.err
+}
+
+func TestWorkoutCaloriesUseTheDocumentedJSONName(t *testing.T) {
+	var incoming store.Workout
+	err := json.Unmarshal([]byte(`{"title":"run","calories_burned":300}`), &incoming)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if incoming.CaloriesBurned != 300 {
+		t.Fatalf("calories_burned was not decoded, got %d", incoming.CaloriesBurned)
+	}
+
+	out, err := json.Marshal(store.Workout{Title: "run", CaloriesBurned: 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"calories_burned":300`) {
+		t.Fatalf("calories_burned missing from response: %s", out)
+	}
+}
+
+func TestGetWorkoutByIDOnlyReturnsTheOwnersWorkout(t *testing.T) {
+	owner := &store.User{ID: 42}
+	other := &store.User{ID: 7}
+	legs := &store.Workout{ID: 1, UserID: owner.ID, Title: "legs"}
+
+	tests := []struct {
+		name       string
+		user       *store.User
+		workout    *store.Workout
+		wantStatus int
+	}{
+		{"owner", owner, legs, http.StatusOK},
+		{"other user", other, legs, http.StatusNotFound},
+		{"missing workout", owner, nil, http.StatusNotFound},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewWorkoutAPI(fakeWorkoutStore{workout: tc.workout}, log.New(io.Discard, "", 0))
+
+			router := chi.NewRouter()
+			router.Get("/workouts/{id}", h.HandleGetWorkoutByID)
+
+			req := httptest.NewRequest(http.MethodGet, "/workouts/1", nil)
+			req = middleware.SetUser(req, tc.user)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("got status %d, want %d", rec.Code, tc.wantStatus)
+			}
+		})
+	}
+}
+
+func TestWorkoutLimit(t *testing.T) {
+	tests := []struct {
+		query string
+		want  int
+	}{
+		{"", defaultWorkoutLimit},
+		{"?limit=5", 5},
+		{"?limit=0", defaultWorkoutLimit},
+		{"?limit=-3", defaultWorkoutLimit},
+		{"?limit=abc", defaultWorkoutLimit},
+		{"?limit=1000", maxWorkoutLimit},
+	}
+
+	for _, tc := range tests {
+		req := httptest.NewRequest(http.MethodGet, "/workouts"+tc.query, nil)
+		if got := workoutLimit(req); got != tc.want {
+			t.Errorf("%q: got %d, want %d", tc.query, got, tc.want)
+		}
+	}
+}
+
+func TestValidateWorkout(t *testing.T) {
+	reps := 10
+	negative := -1
+	tooHeavy := 1000.0
+
+	tests := []struct {
+		name    string
+		workout store.Workout
+		wantErr bool
+	}{
+		{"valid", store.Workout{Title: "legs", DurationMinutes: 60, CaloriesBurned: 300, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 3, Reps: &reps}}}, false},
+		{"empty title", store.Workout{Title: "   "}, true},
+		{"long title", store.Workout{Title: strings.Repeat("a", 256)}, true},
+		{"negative duration", store.Workout{Title: "legs", DurationMinutes: -1}, true},
+		{"negative calories", store.Workout{Title: "legs", CaloriesBurned: -1}, true},
+		{"no sets", store.Workout{Title: "legs", Entries: []store.WorkoutEntry{{ExerciseName: "Squat"}}}, true},
+		{"heavy weight", store.Workout{Title: "legs", Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 1, Weight: &tooHeavy}}}, true},
+		{"negative reps", store.Workout{Title: "legs", Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 1, Reps: &negative}}}, true},
+		{"empty exercise", store.Workout{Title: "legs", Entries: []store.WorkoutEntry{{Sets: 1, Reps: &reps}}}, true},
+		{"neither reps nor duration", store.Workout{Title: "legs", Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 3}}}, true},
+		{"both reps and duration", store.Workout{Title: "legs", Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 3, Reps: &reps, DurationSeconds: &reps}}}, true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateWorkout(&tc.workout)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("got error %v, want error %v", err, tc.wantErr)
+			}
+		})
+	}
+}

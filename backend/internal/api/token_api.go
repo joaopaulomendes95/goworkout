@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/strangecousinwst/goworkout/internal/middleware"
 	"github.com/strangecousinwst/goworkout/internal/store"
 	"github.com/strangecousinwst/goworkout/internal/tokens"
 	"github.com/strangecousinwst/goworkout/internal/utils"
@@ -41,9 +42,16 @@ func (h *TokenAPI) HandleCreateToken(w http.ResponseWriter, r *http.Request) {
 
 	// lets get the user
 	user, err := h.userStore.GetUserByUsername(req.Username)
-	if err != nil || user == nil {
+	if err != nil {
 		h.logger.Printf("ERROR: getUserByUsername: %v", err)
 		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
+		return
+	}
+
+	// An unknown username and a wrong password get the same answer, so the endpoint
+	// cannot be used to find out which usernames exist.
+	if user == nil {
+		utils.WriteJSON(w, http.StatusUnauthorized, utils.Envelope{"error": "invalid credentials"})
 		return
 	}
 
@@ -67,4 +75,18 @@ func (h *TokenAPI) HandleCreateToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	utils.WriteJSON(w, http.StatusCreated, utils.Envelope{"auth_token": token})
+}
+
+// HandleDeleteTokens revokes every auth token of the current user (logout).
+func (h *TokenAPI) HandleDeleteTokens(w http.ResponseWriter, r *http.Request) {
+	currentUser := middleware.GetUser(r)
+
+	err := h.tokenStore.DeleteAllTokensForUser(currentUser.ID, tokens.ScopeAuth)
+	if err != nil {
+		h.logger.Printf("ERROR: DeleteAllTokensForUser: %v", err)
+		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }

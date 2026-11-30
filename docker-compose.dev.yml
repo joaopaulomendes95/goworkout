@@ -1,8 +1,10 @@
 services:
   app:
-    image: golang:1.25-alpine
+    # air rebuilds and restarts the API on every Go change
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
     working_dir: /app
-    command: sh -c "go mod download && go run cmd/app/main.go"
     volumes:
       - ./backend:/app
     ports:
@@ -23,26 +25,26 @@ services:
       - goworkout
 
   frontend:
-    image: node:20
+    image: node:22
     working_dir: /app
     # Use host.docker.internal to access the host machine
     command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
     volumes:
       - ./frontend:/app
+      # keep the container's node_modules out of the host tree (vite writes its cache as root)
+      - frontend_node_modules:/app/node_modules
     ports:
       - "5173:5173"
     environment:
       NODE_ENV: development
+      API_URL: http://app:8080
     depends_on:
       - app
     networks:
       - goworkout
-    # Add extra_hosts to make localhost in the container point to the host machine
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
 
   psql_goworkout:
-    image: postgres:latest
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${GOWORKOUT_DB_DATABASE}
@@ -67,5 +69,6 @@ services:
 
 volumes:
   psql_volume_goworkout:
+  frontend_node_modules:
 networks:
   goworkout:

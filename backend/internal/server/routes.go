@@ -2,20 +2,36 @@ package server
 
 import (
 	"net/http"
+	"os"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+	"github.com/go-chi/httprate"
 )
 
 func (s *Server) RegisterRoutes() http.Handler {
 	r := chi.NewRouter()
 
+	allowedOrigin := os.Getenv("ALLOWED_ORIGIN")
+	if allowedOrigin == "" {
+		allowedOrigin = "http://localhost:5173"
+	}
+
 	// Common middleware stack
 	r.Use(chimiddleware.Logger)
 	r.Use(chimiddleware.Recoverer)
+	// No handler needs more than a megabyte, and an unbounded body is a free way to
+	// exhaust memory.
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+			next.ServeHTTP(w, r)
+		})
+	})
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   []string{"https://*", "http://*"},
+		AllowedOrigins:   []string{allowedOrigin},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
 		AllowCredentials: true,
@@ -25,16 +41,21 @@ func (s *Server) RegisterRoutes() http.Handler {
 	r.Group(func(r chi.Router) {
 		r.Use(s.Middleware.Authenticate)
 
-		r.Get("/workouts/", s.Middleware.RequireUser(s.WorkoutAPI.HandleGetUserWorkouts))
+		r.Get("/users/me", s.Middleware.RequireUser(s.UserAPI.HandleGetCurrentUser))
+		r.Put("/users/me", s.Middleware.RequireUser(s.UserAPI.HandleUpdateCurrentUser))
+		r.Delete("/tokens/authentication", s.Middleware.RequireUser(s.TokenAPI.HandleDeleteTokens))
+
+		r.Get("/workouts", s.Middleware.RequireUser(s.WorkoutAPI.HandleGetUserWorkouts))
 		r.Get("/workouts/{id}", s.Middleware.RequireUser(s.WorkoutAPI.HandleGetWorkoutByID))
-		r.Post("/workouts/", s.Middleware.RequireUser(s.WorkoutAPI.HandleCreateWorkout))
+		r.Post("/workouts", s.Middleware.RequireUser(s.WorkoutAPI.HandleCreateWorkout))
 		r.Put("/workouts/{id}", s.Middleware.RequireUser(s.WorkoutAPI.HandleUpdateWorkoutByID))
 		r.Delete("/workouts/{id}", s.Middleware.RequireUser(s.WorkoutAPI.HandleDeleteWorkoutByID))
 	})
 
 	r.Get("/health", s.healthHandler)
-	r.Post("/users", s.UserAPI.HandleRegisterUser)
-	r.Post("/tokens/authentication", s.TokenAPI.HandleCreateToken)
+	// Registering and logging in both hash a password with bcrypt, so both are capped per IP.
+	r.With(httprate.LimitByIP(5, time.Minute)).Post("/users", s.UserAPI.HandleRegisterUser)
+	r.With(httprate.LimitByIP(20, time.Minute)).Post("/tokens/authentication", s.TokenAPI.HandleCreateToken)
 
 	return r
 }

@@ -5,58 +5,56 @@ build:
 	@echo "Building..."
 	@cd backend && go build -o main cmd/app/main.go
 
-# Run the application
-run:
-	@cd backend && go run cmd/app/main.go &amp;
-	@npm install --prefer-offline --no-fund --prefix ./frontend
-	@npm run dev --prefix ./frontend
-# Create DB container
-docker-run:
-	@if docker compose up --build -f docker-compose.dev.yml 2>/dev/null; then \
+# Develop everything with hot reload: database, Go API (air) and SvelteKit (vite).
+# Needs a .env in the repo root, see .env.example. Ctrl+C stops all three.
+dev:
+	@if docker compose -f docker-compose.dev.yml up 2>/dev/null; then \
 		: ; \
 	else \
 		echo "Falling back to Docker Compose V1"; \
-		docker-compose -f docker-compose.dev.yml up --build; \
+		docker-compose -f docker-compose.dev.yml up; \
 	fi
 
-# Shutdown DB container
-docker-down:
-	@if docker compose down -f docker-compose.dev.yml 2>/dev/null; then \
-		: ; \
-	else \
-		echo "Falling back to Docker Compose V1"; \
-		docker-compose -f docker-compose.dev.yml down; \
-	fi
+# Stop the containers.
+dev-down:
+	@docker compose -f docker-compose.dev.yml down 2>/dev/null || \
+		docker-compose -f docker-compose.dev.yml down
 
-# Test the application
+# Test the application (no database needed, the store test skips itself)
 test:
 	@echo "Testing..."
 	@cd backend && go test ./... -v
-# Integrations Tests for the application
+
+# Integration tests against the database from `make dev`
 itest:
 	@echo "Running integration tests..."
-	@cd backend && go test ./internal/database -v
+	@cd backend && GOWORKOUT_TEST_DB=1 go test ./internal/store -v
 
-# Clean the binary
+# Run every check in one go: formatting, vet, Go tests, frontend tests, types and lint.
+# This is what a CI service would run on each push.
+check:
+	@echo "==> gofmt"
+	@cd backend && test -z "$$(gofmt -l .)" || { gofmt -l .; echo "gofmt: the files above need formatting"; exit 1; }
+	@echo "==> go vet"
+	@cd backend && go vet ./...
+	@echo "==> go test"
+	@cd backend && go test ./...
+	@echo "==> frontend test"
+	@npm test --prefix frontend
+	@echo "==> frontend types"
+	@npm run check --prefix frontend
+	@echo "==> frontend lint"
+	@npm run lint --prefix frontend
+	@echo "All checks passed."
+
+# Rebuild the API on save, without Docker. Run the frontend in a second terminal:
+#   npm run dev --prefix frontend
+watch:
+	@cd backend && air
+
+# Clean the binary from the last build
 clean:
 	@echo "Cleaning..."
-	@rm -f backend/main
+	@rm -f backend/main backend/tmp/main
 
-# Live Reload
-watch:
-	@if command -v air > /dev/null; then \
-            air; \
-            echo "Watching...";\
-        else \
-            read -p "Go's 'air' is not installed on your machine. Do you want to install it? [Y/n] " choice; \
-            if [ "$$choice" != "n" ] && [ "$$choice" != "N" ]; then \
-                go install github.com/air-verse/air@latest; \
-                air; \
-                echo "Watching...";\
-            else \
-                echo "You chose not to install air. Exiting..."; \
-                exit 1; \
-            fi; \
-        fi
-
-.PHONY: all build run test clean watch docker-run docker-down itest
+.PHONY: all build dev dev-down test itest check watch clean

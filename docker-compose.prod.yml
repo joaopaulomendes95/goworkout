@@ -1,10 +1,7 @@
-version: "3.8"
-
 services:
   app:
     build:
       context: ./backend
-      dockerfile: Dockerfile.backend
     restart: unless-stopped
     ports:
       - "${PORT}:${PORT}"
@@ -17,6 +14,7 @@ services:
       GOWORKOUT_DB_USERNAME: ${GOWORKOUT_DB_USERNAME}
       GOWORKOUT_DB_PASSWORD: ${GOWORKOUT_DB_PASSWORD}
       GOWORKOUT_DB_SCHEMA: ${GOWORKOUT_DB_SCHEMA}
+      ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-http://localhost:3000}
     depends_on:
       psql_goworkout:
         condition: service_healthy
@@ -25,24 +23,22 @@ services:
 
   frontend:
     build:
-      context: .
-      dockerfile: Dockerfile.frontend
+      context: ./frontend
     restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "3000:3000"
     environment:
       NODE_ENV: production
-      PORT: 5173
+      PORT: 3000
+      API_URL: http://app:8080
+      ORIGIN: ${ORIGIN:-http://localhost:3000}
     depends_on:
       - app
     networks:
       - goworkout
-    # Add extra_hosts to make localhost in the container point to the host machine
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
 
   psql_goworkout:
-    image: postgres:latest
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${GOWORKOUT_DB_DATABASE}
@@ -51,7 +47,8 @@ services:
     ports:
       - "${GOWORKOUT_DB_PORT}:5432"
     volumes:
-      - psql_volume_goworkout:/var/lib/postgresql/data
+      # Postgres 18 keeps its data under /var/lib/postgresql, not .../data
+      - psql_volume_goworkout:/var/lib/postgresql
     healthcheck:
       test:
         [

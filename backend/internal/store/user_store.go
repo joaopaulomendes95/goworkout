@@ -139,7 +139,7 @@ func (s *PostgresUserStore) GetUserByUsername(username string) (*User, error) {
 	return user, nil
 }
 
-// update a user
+// update a user; the caller passes the user it already loaded for this request
 func (s *PostgresUserStore) UpdateUser(user *User) error {
 	query := `
 	UPDATE users
@@ -148,26 +148,7 @@ func (s *PostgresUserStore) UpdateUser(user *User) error {
 	RETURNING updated_at
 	`
 
-	result, err := s.db.Exec(
-		query,
-		user.Username,
-		user.Email,
-		user.Bio,
-		user.ID,
-	)
-	if err != nil {
-		return err
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rowsAffected == 0 {
-		return sql.ErrNoRows
-	}
-
-	return nil
+	return s.db.QueryRow(query, user.Username, user.Email, user.Bio, user.ID).Scan(&user.UpdatedAt)
 }
 
 // gets the user token

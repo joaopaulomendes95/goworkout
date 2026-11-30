@@ -25,3 +25,16 @@ export interface BackendWorkout {
 	calories_burned: number;
 	entries: BackendWorkoutEntry[];
 }
+
+/** One entry row while it is being edited; `key` gives it a stable identity in the list. */
+export type DraftEntry = Partial<BackendWorkoutEntry> & { key: number };
+
+/** One entry as the remote form submits it: strings straight from the inputs. */
+export type RemoteFormEntry = {
+	exercise_name: string;
+	sets: number;
+	reps: number;
+	duration_seconds: number;
+	weight: number;
+	notes: string;
+};

@@ -1,0 +1,19 @@
+# Runs from backend/, so `make watch` and the dev container share one config.
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  bin = "./tmp/main"
+  cmd = "go build -o ./tmp/main cmd/app/main.go"
+  delay = 700
+  exclude_dir = ["assets", "tmp", "vendor", "testdata"]
+  exclude_regex = ["_test.go"]
+  include_ext = ["go", "sql", "tpl", "tmpl", "html", "templ"]
+  kill_delay = "1s"
+
+[misc]
+  clean_on_exit = true
+
+[screen]
+  clear_on_rebuild = false
+  keep_scroll = true

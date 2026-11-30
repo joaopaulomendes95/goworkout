@@ -29,9 +29,15 @@ func (t *PostgresTokenStore) CreateNewToken(userID int, ttl time.Duration, scope
 		return nil, err
 	}
 
+	// Drop expired rows so the table does not grow forever.
+	_, err = t.db.Exec("DELETE FROM tokens WHERE expiry < CURRENT_TIMESTAMP")
+	if err != nil {
+		return nil, err
+	}
+
 	err = t.Insert(token)
 	if err != nil {
-		return nil, nil
+		return nil, err
 	}
 
 	return token, nil

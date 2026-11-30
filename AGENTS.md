@@ -141,6 +141,39 @@ npm run lint
 - Use form actions (`+page.server.ts` actions) for mutations
 - Pass data via `$props()` in Svelte components
 
+**Progressive enhancement**
+- Every form must still submit without JavaScript. Check it with `curl` against the rendered
+  `action` and `name` attributes (`docs/manual-checks.md`), not by assumption.
+- A confirmation dialog is an enhancement: keep the real submit button and intercept its `click`
+  with `preventDefault()`; `requestSubmit()` later does not fire `click`, so there is no loop.
+- Remote form field names carry the form id (`username/<id>/updateProfile`). A 500 mentioning
+  `form_field_unbound` means a field was posted under the wrong name.
+- Seed a remote form where SSR can see it (a plain statement at component init, as in
+  `profile/+page.svelte`), never in `$effect`, or the no-JS submit sends empty fields.
+
+**Remote functions (experimental, `src/lib/*.remote.ts`)**
+- Reads are `query(...)`, mutations are `form(...)`, both from `$app/server`.
+- The token never leaves the server: handlers call `requireToken()` from `#lib/server/auth.ts`.
+- Validate in the handler and throw `invalid(issue.field('message'))` (`invalid` from
+  `@sveltejs/kit`) so the error lands on the right field; a plain string is a form-level error.
+- After a mutation, refresh the affected query with `query(args).refresh()` inside the handler —
+  the fresh data rides back with the response, so no `invalidateAll()`.
+- Forms spread `{...form}` and fields spread `{...form.fields.x.as('text')}`; the rendered names
+  carry the form id, so progressive enhancement keeps working.
+- Page data that must be in the first HTML response is fetched in a `+page.ts` load
+  (`return { data: await query(...) }`), not in the component, so it works without JavaScript.
+
+**Route files (SvelteKit 3)**
+- `+page.ts` only to await a remote query for SSR; never to call the Go API directly (that needs
+  the HttpOnly token, which only exists on the server).
+- No `prerender`: the header depends on the session cookie.
+- `logout` is a `+server.ts` endpoint because it renders nothing.
+- `(protected)` has a `+layout.server.ts` and no `+layout.svelte`: the group exists only for the
+  redirect. Page data already includes layout data, so a page does not re-export `parent()`.
+- `/` is a redirect-only `+page.server.ts`; one root `+error.svelte` covers 404 and 500.
+- A page with a single form action uses `actions.default`; named actions only when there are two.
+- Session data (the header's user) still comes from `hooks.server.ts` + `+layout.server.ts`.
+
 **Example: Server Load Function**
 ```typescript
 // +page.server.ts
@@ -187,6 +220,10 @@ export const actions = {
 - Never use `any` - use proper types or `unknown`
 - Define interfaces for API responses
 - Use `$props()` with typed destructuring
+- Type page/layout props with the generated `PageProps` / `LayoutProps` from `./$types`, never a
+  bare `$props()` (unannotated props are `any`, so a renamed `load` field fails silently)
+- Import from `#lib/...` (Node subpath imports from `package.json`), never `$lib` — SvelteKit 3
+  removed that alias
 
 **Event Handlers (Svelte 5)**
 ```svelte

@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/strangecousinwst/goworkout/internal/server"
+	"github.com/joaopaulomendes95/goworkout/internal/server"
 )
 
 func gracefulShutdown(apiServer *http.Server, done chan bool) {

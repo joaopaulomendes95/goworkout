@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/strangecousinwst/goworkout/internal/store"
-	"github.com/strangecousinwst/goworkout/internal/tokens"
+	"github.com/joaopaulomendes95/goworkout/internal/store"
+	"github.com/joaopaulomendes95/goworkout/internal/tokens"
 )
 
 type fakeUserStore struct {

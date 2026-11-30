@@ -10,12 +10,12 @@ import (
 
 	_ "github.com/joho/godotenv/autoload"
 
-	"github.com/strangecousinwst/goworkout/internal/api"
-	"github.com/strangecousinwst/goworkout/internal/database"
-	"github.com/strangecousinwst/goworkout/internal/middleware"
-	"github.com/strangecousinwst/goworkout/internal/store"
-	"github.com/strangecousinwst/goworkout/internal/utils"
-	"github.com/strangecousinwst/goworkout/migrations"
+	"github.com/joaopaulomendes95/goworkout/internal/api"
+	"github.com/joaopaulomendes95/goworkout/internal/database"
+	"github.com/joaopaulomendes95/goworkout/internal/middleware"
+	"github.com/joaopaulomendes95/goworkout/internal/store"
+	"github.com/joaopaulomendes95/goworkout/internal/utils"
+	"github.com/joaopaulomendes95/goworkout/migrations"
 )
 
 type Server struct {

@@ -9,9 +9,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/strangecousinwst/goworkout/internal/middleware"
-	"github.com/strangecousinwst/goworkout/internal/store"
-	"github.com/strangecousinwst/goworkout/internal/utils"
+	"github.com/joaopaulomendes95/goworkout/internal/middleware"
+	"github.com/joaopaulomendes95/goworkout/internal/store"
+	"github.com/joaopaulomendes95/goworkout/internal/utils"
 )
 
 var emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`)

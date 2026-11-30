@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/strangecousinwst/goworkout/internal/store"
+	"github.com/joaopaulomendes95/goworkout/internal/store"
 )
 
 func TestRequireUser(t *testing.T) {

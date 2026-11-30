@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/strangecousinwst/goworkout/internal/middleware"
-	"github.com/strangecousinwst/goworkout/internal/store"
-	"github.com/strangecousinwst/goworkout/internal/tokens"
-	"github.com/strangecousinwst/goworkout/internal/utils"
+	"github.com/joaopaulomendes95/goworkout/internal/middleware"
+	"github.com/joaopaulomendes95/goworkout/internal/store"
+	"github.com/joaopaulomendes95/goworkout/internal/tokens"
+	"github.com/joaopaulomendes95/goworkout/internal/utils"
 )
 
 type TokenAPI struct {

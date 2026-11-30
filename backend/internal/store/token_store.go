@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/strangecousinwst/goworkout/internal/tokens"
+	"github.com/joaopaulomendes95/goworkout/internal/tokens"
 )
 
 type PostgresTokenStore struct {

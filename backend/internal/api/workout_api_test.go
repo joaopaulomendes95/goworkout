@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/strangecousinwst/goworkout/internal/middleware"
-	"github.com/strangecousinwst/goworkout/internal/store"
+	"github.com/joaopaulomendes95/goworkout/internal/middleware"
+	"github.com/joaopaulomendes95/goworkout/internal/store"
 )
 
 type fakeWorkoutStore struct {

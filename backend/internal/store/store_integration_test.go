@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/strangecousinwst/goworkout/internal/database"
-	"github.com/strangecousinwst/goworkout/migrations"
+	"github.com/joaopaulomendes95/goworkout/internal/database"
+	"github.com/joaopaulomendes95/goworkout/migrations"
 )
 
 // TestWorkoutOwnership needs a real Postgres. Run it with

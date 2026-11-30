@@ -1,4 +1,4 @@
-module github.com/strangecousinwst/goworkout
+module github.com/joaopaulomendes95/goworkout
 
 go 1.26.0
 

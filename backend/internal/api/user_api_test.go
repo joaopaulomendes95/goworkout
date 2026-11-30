@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/strangecousinwst/goworkout/internal/middleware"
+	"github.com/joaopaulomendes95/goworkout/internal/middleware"
 )
 
 func TestValidateRegisterRequest(t *testing.T) {

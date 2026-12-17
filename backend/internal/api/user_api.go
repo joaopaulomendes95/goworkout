@@ -91,7 +91,7 @@ func (h *UserAPI) ValidateRegisterRequest(req *registerUserRequest) error {
 	if req.Password == "" {
 		return errors.New("password is required")
 	}
-	if len(req.Password) < 8 {
+	if utf8.RuneCountInString(req.Password) < 8 {
 		return errors.New("password must be at least 8 characters long")
 	}
 	if len(req.Password) > 72 {

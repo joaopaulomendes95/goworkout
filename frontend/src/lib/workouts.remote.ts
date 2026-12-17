@@ -4,7 +4,7 @@ import { apiFetch, getUserWorkouts } from '#lib/server/api';
 import { pageLimit, pageOffset, requireToken } from '#lib/server/auth';
 import type { BackendWorkout, RemoteFormEntry } from '#lib/types';
 import { clampWorkoutLimit, clampWorkoutOffset } from '#lib/workout-limits';
-import { isIntInRange, parseOptionalNumber } from '#lib/workout-validation';
+import { characterCount, isIntInRange, parseOptionalNumber } from '#lib/workout-validation';
 
 export interface WorkoutsPage {
 	workouts: BackendWorkout[];
@@ -50,7 +50,9 @@ export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async
 	const description = (data.description ?? '').trim();
 
 	if (!title) throw invalid(issue.title('Title is required'));
-	if (title.length > 255) throw invalid(issue.title('Title must be at most 255 characters'));
+	if (characterCount(title) > 255) {
+		throw invalid(issue.title('Title must be at most 255 characters'));
+	}
 
 	const durationMinutes = Number(data.duration_minutes);
 	const caloriesBurned = Number(data.calories_burned);
@@ -74,7 +76,7 @@ export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async
 		const weight = parseOptionalNumber(entry.weight);
 
 		if (!name) throw invalid(rowIssue.exercise_name('Exercise name is required'));
-		if (name.length > 255) {
+		if (characterCount(name) > 255) {
 			throw invalid(rowIssue.exercise_name('Exercise name must be at most 255 characters'));
 		}
 		if (!isIntInRange(sets, 1)) {

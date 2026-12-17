@@ -186,9 +186,12 @@ import { form, query } from '$app/server';
 import { apiFetch } from '#lib/server/api';
 import { requireToken } from '#lib/server/auth';
 
-export const getWorkouts = query('unchecked', async (limit: number) => {
-  // call the API with requireToken()
-});
+export const getWorkouts = query(
+  'unchecked',
+  async ({ limit, offset = 0 }: { limit: number; offset?: number }) => {
+    // call the API with requireToken()
+  }
+);
 
 export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async (data, issue) => {
   // validate, throw invalid(issue.title('…')) for field errors
@@ -204,7 +207,8 @@ import { getWorkouts } from '#lib/workouts.remote';
 
 export const load: PageLoad = async ({ url }) => {
   const limit = Number(url.searchParams.get('limit')) || 20;
-  return { workouts: await getWorkouts(limit) };
+  const offset = Number(url.searchParams.get('offset')) || 0;
+  return { workouts: await getWorkouts({ limit, offset }) };
 };
 ```
 

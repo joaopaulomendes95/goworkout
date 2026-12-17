@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isIntInRange, parseOptionalNumber } from './workout-validation.ts';
+import { characterCount, isIntInRange, parseOptionalNumber } from './workout-validation.ts';
 
 test('parses optional numeric form values', () => {
 	assert.equal(parseOptionalNumber(''), null);
@@ -19,4 +19,10 @@ test('checks whole numbers in the PostgreSQL integer range', () => {
 	assert.equal(isIntInRange(Number.NaN, 0), false);
 	assert.equal(isIntInRange(-1, 0), false);
 	assert.equal(isIntInRange(0, 1), false);
+});
+
+test('counts characters, not UTF-16 code units', () => {
+	assert.equal(characterCount('hello'), 5);
+	assert.equal(characterCount('é'), 1);
+	assert.equal(characterCount('😀'), 1);
 });

@@ -9,3 +9,8 @@ export function parseOptionalNumber(value: unknown): number | null {
 export function isIntInRange(value: number, min: number): boolean {
 	return Number.isInteger(value) && value >= min && value <= MAX_WORKOUT_INT;
 }
+
+/** Count Unicode code points, matching PostgreSQL VARCHAR length counting. */
+export function characterCount(value: string): number {
+	return [...value].length;
+}

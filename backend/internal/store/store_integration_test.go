@@ -110,6 +110,13 @@ func TestWorkoutOwnership(t *testing.T) {
 	if len(page) != 1 || page[0].ID != second.ID || len(page[0].Entries) != 1 {
 		t.Fatalf("page came back as %+v", page)
 	}
+	older, err := workouts.GetWorkoutsForUser(owner.ID, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(older) != 1 || older[0].ID != created.ID {
+		t.Fatalf("offset page came back as %+v, want workout %d", older, created.ID)
+	}
 
 	// Updating a user writes the new values and bumps updated_at.
 	owner.Bio = "updated bio"

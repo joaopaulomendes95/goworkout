@@ -59,7 +59,11 @@ export const register = form<RegisterInput, void>('unchecked', async (data, issu
 	if (!username) throw invalid(issue.username('Username is required'));
 	if (!email) throw invalid(issue.email('Email is required'));
 	if (!password) throw invalid(issue.password('Password is required'));
-	if (new TextEncoder().encode(password).length > 72) {
+	const passwordBytes = new TextEncoder().encode(password).length;
+	if ([...password].length < 8) {
+		throw invalid(issue.password('Password must be at least 8 characters long'));
+	}
+	if (passwordBytes > 72) {
 		throw invalid(issue.password('Password must be at most 72 bytes long'));
 	}
 

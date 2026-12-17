@@ -152,6 +152,8 @@ func TestValidateWorkout(t *testing.T) {
 		{"no entries", store.Workout{Title: "legs", DurationMinutes: 60}, true},
 		{"duration overflow", store.Workout{Title: "legs", DurationMinutes: 2_147_483_648, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 1, Reps: &reps}}}, true},
 		{"long title", store.Workout{Title: strings.Repeat("a", 256)}, true},
+		{"multibyte title counts characters", store.Workout{Title: strings.Repeat("é", 255), DurationMinutes: 1, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 1, Reps: &reps}}}, false},
+		{"long multibyte title", store.Workout{Title: strings.Repeat("é", 256), DurationMinutes: 1, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 1, Reps: &reps}}}, true},
 		{"negative duration", store.Workout{Title: "legs", DurationMinutes: -1}, true},
 		{"negative calories", store.Workout{Title: "legs", CaloriesBurned: -1}, true},
 		{"no sets", store.Workout{Title: "legs", Entries: []store.WorkoutEntry{{ExerciseName: "Squat"}}}, true},

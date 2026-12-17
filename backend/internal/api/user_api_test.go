@@ -27,6 +27,8 @@ func TestValidateRegisterRequest(t *testing.T) {
 		{"bad email", registerUserRequest{Username: "joao", Email: "not-an-email", Password: "password123"}, true},
 		{"short password", registerUserRequest{Username: "joao", Email: "joao@example.com", Password: "short"}, true},
 		{"long password", registerUserRequest{Username: "joao", Email: "joao@example.com", Password: strings.Repeat("a", 73)}, true},
+		{"short multibyte password counts characters", registerUserRequest{Username: "joao", Email: "joao@example.com", Password: "ééééééé"}, true},
+		{"long multibyte password counts bytes", registerUserRequest{Username: "joao", Email: "joao@example.com", Password: strings.Repeat("é", 37)}, true},
 	}
 
 	h := NewUserAPI(nil, nil)

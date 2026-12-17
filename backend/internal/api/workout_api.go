@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/joaopaulomendes95/goworkout/internal/middleware"
 	"github.com/joaopaulomendes95/goworkout/internal/store"
@@ -62,7 +63,7 @@ func validateWorkout(workout *store.Workout) error {
 	if strings.TrimSpace(workout.Title) == "" {
 		return errors.New("title is required")
 	}
-	if len(workout.Title) > 255 {
+	if utf8.RuneCountInString(workout.Title) > 255 {
 		return errors.New("title must be at most 255 characters")
 	}
 	if workout.DurationMinutes < 0 || workout.CaloriesBurned < 0 {
@@ -79,7 +80,7 @@ func validateWorkout(workout *store.Workout) error {
 		if strings.TrimSpace(entry.ExerciseName) == "" {
 			return errors.New("each entry needs an exercise name")
 		}
-		if len(entry.ExerciseName) > 255 {
+		if utf8.RuneCountInString(entry.ExerciseName) > 255 {
 			return errors.New("exercise name must be at most 255 characters")
 		}
 		if entry.Sets < 1 || entry.Sets > maxPGInt {

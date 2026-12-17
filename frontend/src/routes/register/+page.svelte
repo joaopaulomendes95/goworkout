@@ -1,11 +1,30 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import PasswordField from '#lib/components/PasswordField.svelte';
+	import { focusFirstInvalid } from '#lib/validation';
 	import { register } from '#lib/session.remote';
 
-	const issues = $derived(register.fields.allIssues() ?? []);
+	const allIssues = $derived(register.fields.allIssues() ?? []);
+	const formIssues = $derived(allIssues.filter((issue) => issue.path.length === 0));
+	let formEl = $state<HTMLFormElement | null>(null);
+	let lastFieldIssues = '';
+
+	$effect(() => {
+		const key = allIssues
+			.filter((issue) => issue.path.length > 0)
+			.map((issue) => `${issue.path.join('.')}:${issue.message}`)
+			.join('|');
+		if (!key) {
+			lastFieldIssues = '';
+			return;
+		}
+		if (key === lastFieldIssues || !formEl) return;
+		lastFieldIssues = key;
+		tick().then(() => focusFirstInvalid(formEl));
+	});
 </script>
 
 <svelte:head>
@@ -18,14 +37,14 @@
 		<p class="mt-2 text-sm text-gray-400">Join GoWorkout today!</p>
 	</div>
 
-	{#each issues as issue (issue.path.join('.'))}
+	{#each formIssues as issue, i (i)}
 		<Notice kind="error">
 			<strong class="font-bold">Registration Failed:</strong>
 			<span class="block sm:inline"> {issue.message}</span>
 		</Notice>
 	{/each}
 
-	<form {...register} class="space-y-6">
+	<form bind:this={formEl} {...register} class="space-y-6">
 		<Field
 			label="Username"
 			for="username"
@@ -66,6 +85,7 @@
 			id="password"
 			label="Password"
 			hint="At least 8 characters."
+			error={register.fields.password.issues()?.[0]?.message}
 			fieldProps={register.fields.password.as('password')}
 		/>
 
@@ -79,6 +99,7 @@
 				{...register.fields.bio.as('text')}
 				id="bio"
 				rows="3"
+				aria-describedby="bio-hint"
 				class="field-textarea"
 				placeholder="Tell us a bit about yourself"></textarea>
 		</Field>

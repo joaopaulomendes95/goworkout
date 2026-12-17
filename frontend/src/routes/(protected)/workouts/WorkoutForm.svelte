@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import EntryRow from '#lib/components/EntryRow.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import Notice from '#lib/components/Notice.svelte';
+	import { focusFirstInvalid } from '#lib/validation';
 	import { addWorkout } from '#lib/workouts.remote';
 
 	type EntryFields = (typeof addWorkout.fields.entries)[number];
@@ -8,23 +11,49 @@
 	// The remote form owns the values; this component only owns how many entry rows exist.
 	let rows = $state<number[]>([0]);
 	let nextKey = 1;
+	let formEl = $state<HTMLFormElement | null>(null);
+	let lastFieldIssues = '';
 
 	function addEntryRow() {
 		rows.push(nextKey++);
 	}
 
 	function removeEntryRow(index: number) {
+		const entries = addWorkout.fields.entries;
+		const lastIndex = rows.length - 1;
+		if (index < 0 || index > lastIndex) return;
+
+		// Remote form values are positional (entries[0], entries[1], ...). Shift the rows
+		// after the removed one down and clear the vacated last slot so adding a row later
+		// does not resurrect an old value.
+		for (let i = index; i < lastIndex; i++) {
+			entries[i]!.set(entries[i + 1]!.value() ?? {});
+		}
+		entries[lastIndex]!.set({});
 		rows.splice(index, 1);
 	}
 
-	const issues = $derived(addWorkout.fields.allIssues() ?? []);
+	const allIssues = $derived(addWorkout.fields.allIssues() ?? []);
+	const formIssues = $derived(allIssues.filter((issue) => issue.path.length === 0));
+
+	$effect(() => {
+		const key = allIssues
+			.filter((issue) => issue.path.length > 0)
+			.map((issue) => `${issue.path.join('.')}:${issue.message}`)
+			.join('|');
+		if (!key) {
+			lastFieldIssues = '';
+			return;
+		}
+		if (key === lastFieldIssues || !formEl) return;
+		lastFieldIssues = key;
+		tick().then(() => focusFirstInvalid(formEl));
+	});
 </script>
 
-<form {...addWorkout} class="space-y-4">
-	{#each issues as issue (issue.path.join('.'))}
-		<p role="alert" class="rounded bg-red-900 p-2 text-sm text-red-300">
-			{issue.path.length > 0 ? `${issue.path.join('.')}: ` : ''}{issue.message}
-		</p>
+<form bind:this={formEl} {...addWorkout} class="space-y-4">
+	{#each formIssues as issue, i (i)}
+		<Notice kind="error">{issue.message}</Notice>
 	{/each}
 
 	<Field label="Title" for="title" error={addWorkout.fields.title.issues()?.[0]?.message}>

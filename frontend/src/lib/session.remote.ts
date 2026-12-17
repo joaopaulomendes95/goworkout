@@ -1,4 +1,5 @@
 import { invalid, redirect } from '@sveltejs/kit';
+import { dev } from '$app/env';
 import { form, getRequestEvent } from '$app/server';
 import { apiFetch } from '#lib/server/api';
 
@@ -39,7 +40,7 @@ export const login = form<LoginInput, void>('unchecked', async (data) => {
 	getRequestEvent().cookies.set('auth_token', result.auth_token.token, {
 		path: '/',
 		httpOnly: true,
-		secure: process.env.NODE_ENV === 'production',
+		secure: !dev,
 		sameSite: 'strict',
 		maxAge: 60 * 60 * 24 // the API's token lifetime
 	});

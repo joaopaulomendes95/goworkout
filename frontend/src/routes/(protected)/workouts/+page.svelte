@@ -4,11 +4,21 @@
 	import type { PageProps } from './$types';
 	import WorkoutCard from '#lib/components/WorkoutCard.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import { deleteWorkout } from '#lib/workouts.remote';
+	import { deleteWorkout, getWorkouts } from '#lib/workouts.remote';
 	import WorkoutForm from './WorkoutForm.svelte';
 
 	let { data }: PageProps = $props();
 	const workouts = $derived(data.workouts);
+
+	async function retryWorkouts(reset: () => void) {
+		try {
+			await getWorkouts(data.workouts.limit).refresh();
+		} catch {
+			// Keep the fallback visible if the retry itself fails.
+			return;
+		}
+		reset();
+	}
 
 	// Which workout the dialog is asking about, if any.
 	let pendingDelete = $state<{ id: number; title: string } | null>(null);
@@ -47,7 +57,7 @@
 				</Notice>
 				<button
 					type="button"
-					onclick={reset}
+					onclick={() => retryWorkouts(reset)}
 					class="mt-2 min-h-12 rounded border border-red-400 px-3 text-sm text-red-300 hover:bg-red-900"
 				>
 					Try again

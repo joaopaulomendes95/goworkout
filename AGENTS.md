@@ -21,14 +21,14 @@ GoWorkout is a full-stack web application for tracking workouts.
 # Build the application
 make build
 
-# Run the application
-make run
-
 # Run tests
 make test
 
-# Run integration tests
+# Run integration tests (needs the database from `make dev`)
 make itest
+
+# Run every check: gofmt, vet, Go tests, frontend tests, types and lint
+make check
 
 # Live reload (requires air)
 make watch
@@ -36,9 +36,9 @@ make watch
 # Run a single test
 go test ./path/to/package -run TestName -v
 
-# Docker development
-make docker-run
-make docker-down
+# Docker development: database, API and frontend with hot reload
+make dev
+make dev-down
 ```
 
 ### SvelteKit Frontend
@@ -137,9 +137,9 @@ npm run lint
 - `on:event` handlers (use onclick, oninput, etc.)
 
 **Data Fetching**
-- Use `+page.server.ts` load functions for SSR data
-- Use form actions (`+page.server.ts` actions) for mutations
-- Pass data via `$props()` in Svelte components
+- Reads: `query(...)` remote functions, awaited in `+page.ts` when the first HTML response needs them.
+- Mutations: `form(...)` remote functions; no `+page.server.ts` load/actions for page data.
+- Pass page data via typed `$props()` in Svelte components.
 
 **Progressive enhancement**
 - Every form must still submit without JavaScript. Check it with `curl` against the rendered
@@ -150,6 +150,9 @@ npm run lint
   `form_field_unbound` means a field was posted under the wrong name.
 - Seed a remote form where SSR can see it (a plain statement at component init, as in
   `profile/+page.svelte`), never in `$effect`, or the no-JS submit sends empty fields.
+- Native validation follows the `:user-invalid` bridge in `#lib/validation.ts` (`aria-invalid`,
+  `aria-describedby`, one live region, focus on the first invalid field). Initialise it once
+  from `+layout.svelte`, and keep `Field` errors wired to their controls.
 
 **Remote functions (experimental, `src/lib/*.remote.ts`)**
 - Reads are `query(...)`, mutations are `form(...)`, both from `$app/server`.
@@ -171,43 +174,49 @@ npm run lint
 - `(protected)` has a `+layout.server.ts` and no `+layout.svelte`: the group exists only for the
   redirect. Page data already includes layout data, so a page does not re-export `parent()`.
 - `/` is a redirect-only `+page.server.ts`; one root `+error.svelte` covers 404 and 500.
-- A page with a single form action uses `actions.default`; named actions only when there are two.
+- Page actions are not used for page data; remote forms post to their generated
+  `?/remote=<hash>/<name>` action.
 - Session data (the header's user) still comes from `hooks.server.ts` + `+layout.server.ts`.
 
-**Example: Server Load Function**
+**Example: Remote Query, Form and Page Load**
 ```typescript
-// +page.server.ts
-import type { PageServerLoad } from './$types';
+// src/lib/workouts.remote.ts
+import { invalid } from '@sveltejs/kit';
+import { form, query } from '$app/server';
+import { apiFetch } from '#lib/server/api';
+import { requireToken } from '#lib/server/auth';
 
-export const load: PageServerLoad = async ({ locals }) => {
-  // Use locals.token for authenticated API calls
-  return { data: ... };
-};
+export const getWorkouts = query('unchecked', async (limit: number) => {
+  // call the API with requireToken()
+});
+
+export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async (data, issue) => {
+  // validate, throw invalid(issue.title('…')) for field errors
+  // refresh the affected query inside the handler
+  return { ok: true };
+});
 ```
 
-**Example: Server Form Action**
 ```typescript
-// +page.server.ts
-export const actions = {
-  default: async ({ request, locals }) => {
-    const formData = await request.formData();
-    // ... process form
-    return { success: true };
-  }
+// +page.ts
+import type { PageLoad } from './$types';
+import { getWorkouts } from '#lib/workouts.remote';
+
+export const load: PageLoad = async ({ url }) => {
+  const limit = Number(url.searchParams.get('limit')) || 20;
+  return { workouts: await getWorkouts(limit) };
 };
 ```
 
 **Example: Svelte Component**
 ```svelte
 <script lang="ts">
-  let { data, form } = $props();
+  import type { PageProps } from './$types';
+
+  let { data }: PageProps = $props();
   let count = $state(0);
   let doubled = $derived(count * 2);
 </script>
-
-{#if form?.success}
-  <p>Success!</p>
-{/if}
 ```
 
 **Formatting (Prettier)**
@@ -246,24 +255,25 @@ export const actions = {
 4. All API calls include `Authorization: Bearer <token>` header
 5. Go middleware validates token
 
-**Never make API calls from client-side** - always use server load/actions.
+**Never make API calls from client-side** - always use server-side loads and remote functions.
 
 ### Project Structure
 
 ```
-cmd/app/main.go       # Entry point
-internal/
-  api/                # HTTP handlers
-  database/           # DB connection
-  middleware/         # Auth middleware
-  server/             # Server config, routes
-  store/              # Data access layer
-  tokens/             # Token handling
-  utils/              # Helpers
+backend/
+  cmd/app/main.go     # Entry point
+  internal/
+    api/              # HTTP handlers
+    database/         # DB connection
+    middleware/       # Auth middleware
+    server/           # Server config, routes
+    store/            # Data access layer
+    tokens/           # Token handling
+    utils/            # Helpers
 frontend/src/
   routes/             # SvelteKit pages
     (protected)/      # Authenticated routes
-  lib/                # Shared code
+  lib/                # Shared code, including *.remote.ts
 ```
 
 ---

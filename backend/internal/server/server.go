@@ -35,11 +35,6 @@ func NewServer() *http.Server {
 	}
 
 	logger := log.New(os.Stdout, "", log.Ldate|log.Ltime)
-	// NewServer := &Server{
-	// 	port: port,
-
-	// 	db: database.New(),
-	// }
 	dbService := database.New()
 	pgDB := dbService.GetDB()
 
@@ -48,12 +43,10 @@ func NewServer() *http.Server {
 		panic(err)
 	}
 
-	// TODO: Implement stores
 	workoutStore := store.NewPostgresWorkoutStore(pgDB)
 	userStore := store.NewPostgresUserStore(pgDB)
 	tokenStore := store.NewPostgresTokenStore(pgDB)
 
-	// TODO: Implement handlers
 	workoutAPI := api.NewWorkoutAPI(workoutStore, logger)
 	userAPI := api.NewUserAPI(userStore, logger)
 	tokenAPI := api.NewTokenAPI(tokenStore, userStore, logger)

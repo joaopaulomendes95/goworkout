@@ -3,8 +3,8 @@ services:
     build:
       context: ./backend
     restart: unless-stopped
-    ports:
-      - "${PORT}:${PORT}"
+    expose:
+      - "8080"
     environment:
       APP_ENV: ${APP_ENV}
       PORT: ${PORT}
@@ -12,8 +12,9 @@ services:
       GOWORKOUT_DB_PORT: 5432
       GOWORKOUT_DB_DATABASE: ${GOWORKOUT_DB_DATABASE}
       GOWORKOUT_DB_USERNAME: ${GOWORKOUT_DB_USERNAME}
-      GOWORKOUT_DB_PASSWORD: ${GOWORKOUT_DB_PASSWORD}
+      GOWORKOUT_DB_PASSWORD: ${GOWORKOUT_DB_PASSWORD:?set GOWORKOUT_DB_PASSWORD in .env}
       GOWORKOUT_DB_SCHEMA: ${GOWORKOUT_DB_SCHEMA}
+      GOWORKOUT_DB_SSLMODE: ${GOWORKOUT_DB_SSLMODE:-disable}
       ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-http://localhost:3000}
     depends_on:
       psql_goworkout:
@@ -43,9 +44,7 @@ services:
     environment:
       POSTGRES_DB: ${GOWORKOUT_DB_DATABASE}
       POSTGRES_USER: ${GOWORKOUT_DB_USERNAME}
-      POSTGRES_PASSWORD: ${GOWORKOUT_DB_PASSWORD}
-    ports:
-      - "${GOWORKOUT_DB_PORT}:5432"
+      POSTGRES_PASSWORD: ${GOWORKOUT_DB_PASSWORD:?set GOWORKOUT_DB_PASSWORD in .env}
     volumes:
       # Postgres 18 keeps its data under /var/lib/postgresql, not .../data
       - psql_volume_goworkout:/var/lib/postgresql

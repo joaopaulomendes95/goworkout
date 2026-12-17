@@ -7,7 +7,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/go-chi/httprate"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/joaopaulomendes95/goworkout/internal/middleware"
 )
@@ -24,6 +26,7 @@ func TestValidateRegisterRequest(t *testing.T) {
 		{"non-ascii username counts characters", registerUserRequest{Username: "joãozinho", Email: "joao@example.com", Password: "password123"}, false},
 		{"bad email", registerUserRequest{Username: "joao", Email: "not-an-email", Password: "password123"}, true},
 		{"short password", registerUserRequest{Username: "joao", Email: "joao@example.com", Password: "short"}, true},
+		{"long password", registerUserRequest{Username: "joao", Email: "joao@example.com", Password: strings.Repeat("a", 73)}, true},
 	}
 
 	h := NewUserAPI(nil, nil)
@@ -72,5 +75,54 @@ func TestUpdateCurrentUser(t *testing.T) {
 				t.Fatal("a rejected update changed the user anyway")
 			}
 		})
+	}
+}
+
+func TestRegisterUserHandler(t *testing.T) {
+	logger := log.New(io.Discard, "", 0)
+
+	tests := []struct {
+		name       string
+		body       string
+		storeErr   error
+		wantStatus int
+	}{
+		{"success", `{"username":"joao","email":"joao@example.com","password":"password123"}`, nil, http.StatusCreated},
+		{"bad json", `{`, nil, http.StatusBadRequest},
+		{"long password", `{"username":"joao","email":"joao@example.com","password":"` + strings.Repeat("a", 73) + `"}`, nil, http.StatusBadRequest},
+		{"taken account", `{"username":"joao","email":"joao@example.com","password":"password123"}`, &pgconn.PgError{Code: "23505"}, http.StatusConflict},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewUserAPI(fakeUserStore{err: tc.storeErr}, logger)
+			req := httptest.NewRequest(http.MethodPost, "/users", strings.NewReader(tc.body))
+			rec := httptest.NewRecorder()
+			h.HandleRegisterUser(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("got status %d, want %d (body %s)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestRegistrationIsRateLimitedPerAccount(t *testing.T) {
+	h := NewUserAPI(fakeUserStore{}, log.New(io.Discard, "", 0))
+	h.registerLimiter = httprate.NewRateLimiter(1, time.Minute)
+	body := `{"username":"joao","email":"joao@example.com","password":"password123"}`
+
+	post := func() int {
+		req := httptest.NewRequest(http.MethodPost, "/users", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		h.HandleRegisterUser(rec, req)
+		return rec.Code
+	}
+
+	if got := post(); got != http.StatusCreated {
+		t.Fatalf("first attempt: got %d, want 201", got)
+	}
+	if got := post(); got != http.StatusTooManyRequests {
+		t.Fatalf("second attempt: got %d, want 429", got)
 	}
 }

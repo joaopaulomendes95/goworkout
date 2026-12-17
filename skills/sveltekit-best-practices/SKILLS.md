@@ -1,8 +1,8 @@
 ---
 name: sveltekit-best-practices
 description:
-  SvelteKit and Svelte 5 done right. Runes, load functions, form actions, SSR patterns, and modern
-  Svelte.
+  SvelteKit and Svelte 5 runes, SSR patterns, and modern Svelte. Legacy load/action examples are
+  kept only as background; this repo uses remote functions (see AGENTS.md).
 metadata:
   tags: sveltekit, svelte, runes, best-practices
 ---
@@ -11,7 +11,11 @@ metadata:
 
 Use this skill when working with SvelteKit or Svelte 5 code. AI agents are trained on Svelte 4
 patterns and frequently generate outdated code using stores, reactive declarations, and export let.
-This skill enforces Svelte 5 runes, load functions, and form actions.
+This skill enforces Svelte 5 runes and SSR fundamentals.
+
+> **Repo note:** GoWorkout uses SvelteKit remote functions (`*.remote.ts`) and `+page.ts` loads
+> for page data, with no `+page.server.ts` page loads or actions. Follow `AGENTS.md` for this
+> repo; the `+page.server.ts` load/action examples below are legacy patterns for other apps.
 
 ## Critical Rules
 

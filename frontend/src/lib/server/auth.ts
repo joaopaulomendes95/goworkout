@@ -1,4 +1,5 @@
 import { getRequestEvent } from '$app/server';
+import { clampWorkoutLimit } from '#lib/workout-limits';
 
 /**
  * The current session token. Remote functions read it here instead of receiving it as an
@@ -17,7 +18,6 @@ export function requireToken(): string {
 }
 
 /** The `?limit=` of the current request, clamped to what a page can render. */
-export function pageLimit(defaultLimit = 20, maxLimit = 200): number {
-	const requested = Number(getRequestEvent().url.searchParams.get('limit'));
-	return Math.min(Math.max(requested || defaultLimit, defaultLimit), maxLimit);
+export function pageLimit(): number {
+	return clampWorkoutLimit(getRequestEvent().url.searchParams.get('limit'));
 }

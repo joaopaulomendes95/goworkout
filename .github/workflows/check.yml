@@ -27,7 +27,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
 
-      # gofmt, go vet, go test, frontend tests, types and lint.
+      # gofmt, go vet, go test, frontend tests, types, lint and production build.
       # The Go integration test skips itself without GOWORKOUT_TEST_DB.
       - name: Run every check
         run: make check

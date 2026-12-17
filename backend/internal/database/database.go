@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
+	"net/url"
 	"os"
 	"time"
 
@@ -38,8 +40,16 @@ var (
 	port       = os.Getenv("GOWORKOUT_DB_PORT")
 	host       = os.Getenv("GOWORKOUT_DB_HOST")
 	schema     = os.Getenv("GOWORKOUT_DB_SCHEMA")
+	sslmode    = envOr("GOWORKOUT_DB_SSLMODE", "disable")
 	dbInstance *service
 )
+
+func envOr(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
+}
 
 func New() Service {
 	// Reuse Connection
@@ -47,8 +57,19 @@ func New() Service {
 		return dbInstance
 	}
 
-	connStr := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable&search_path=%s", username, password, host, port, database, schema)
-	db, err := sql.Open("pgx", connStr)
+	query := url.Values{}
+	query.Set("sslmode", sslmode)
+	if schema != "" {
+		query.Set("search_path", schema)
+	}
+	connURL := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(username, password),
+		Host:     net.JoinHostPort(host, port),
+		Path:     "/" + database,
+		RawQuery: query.Encode(),
+	}
+	db, err := sql.Open("pgx", connURL.String())
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -1,13 +1,9 @@
 import { invalid, redirect } from '@sveltejs/kit';
 import { dev } from '$app/env';
+import { ORIGIN } from '$app/env/private';
 import { form, getRequestEvent } from '$app/server';
 import { apiFetch } from '#lib/server/api';
-
-// Only same-site paths are allowed, so a `redirectTo` cannot send the user to another site.
-function safeRedirectTo(value: string | undefined): string {
-	if (!value || !value.startsWith('/') || value.startsWith('//')) return '/workouts';
-	return value;
-}
+import { safeRedirectTo } from '#lib/server/redirect';
 
 export type LoginInput = {
 	username: string;
@@ -26,7 +22,7 @@ export const login = form<LoginInput, void>('unchecked', async (data) => {
 		body: JSON.stringify({ username, password })
 	});
 
-	// The rate limiter answers with plain text, so a failed parse must not throw.
+	// A rate-limit or error response may not carry JSON, so a failed parse must not throw.
 	const result = await response.json().catch(() => ({}) as { error?: string });
 
 	if (!response.ok || !result.auth_token?.token) {
@@ -40,7 +36,7 @@ export const login = form<LoginInput, void>('unchecked', async (data) => {
 	getRequestEvent().cookies.set('auth_token', result.auth_token.token, {
 		path: '/',
 		httpOnly: true,
-		secure: !dev,
+		secure: ORIGIN ? ORIGIN.startsWith('https://') : !dev,
 		sameSite: 'strict',
 		maxAge: 60 * 60 * 24 // the API's token lifetime
 	});

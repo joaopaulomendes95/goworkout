@@ -1,7 +1,9 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -127,6 +129,8 @@ func TestValidateWorkout(t *testing.T) {
 	}{
 		{"valid", store.Workout{Title: "legs", DurationMinutes: 60, CaloriesBurned: 300, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 3, Reps: &reps}}}, false},
 		{"empty title", store.Workout{Title: "   "}, true},
+		{"no entries", store.Workout{Title: "legs", DurationMinutes: 60}, true},
+		{"duration overflow", store.Workout{Title: "legs", DurationMinutes: 2_147_483_648, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 1, Reps: &reps}}}, true},
 		{"long title", store.Workout{Title: strings.Repeat("a", 256)}, true},
 		{"negative duration", store.Workout{Title: "legs", DurationMinutes: -1}, true},
 		{"negative calories", store.Workout{Title: "legs", CaloriesBurned: -1}, true},
@@ -145,5 +149,74 @@ func TestValidateWorkout(t *testing.T) {
 				t.Fatalf("got error %v, want error %v", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestCreateWorkoutRequiresEntries(t *testing.T) {
+	h := NewWorkoutAPI(fakeWorkoutStore{}, log.New(io.Discard, "", 0))
+	req := httptest.NewRequest(http.MethodPost, "/workouts", strings.NewReader(`{"title":"run","duration_minutes":10,"calories_burned":50}`))
+	req = middleware.SetUser(req, &store.User{ID: 1})
+	rec := httptest.NewRecorder()
+	h.HandleCreateWorkout(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("got status %d, want 400 (body %s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDeleteWorkoutByID(t *testing.T) {
+	tests := []struct {
+		name       string
+		storeErr   error
+		wantStatus int
+	}{
+		{"deleted", nil, http.StatusNoContent},
+		{"not found", sql.ErrNoRows, http.StatusNotFound},
+		{"server error", errors.New("db down"), http.StatusInternalServerError},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewWorkoutAPI(fakeWorkoutStore{err: tc.storeErr}, log.New(io.Discard, "", 0))
+			router := chi.NewRouter()
+			router.Delete("/workouts/{id}", h.HandleDeleteWorkoutByID)
+			req := httptest.NewRequest(http.MethodDelete, "/workouts/1", nil)
+			req = middleware.SetUser(req, &store.User{ID: 1})
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("got status %d, want %d", rec.Code, tc.wantStatus)
+			}
+		})
+	}
+}
+
+func TestUpdateWorkoutByID(t *testing.T) {
+	reps := 10
+	existing := &store.Workout{
+		ID:              1,
+		UserID:          1,
+		Title:           "legs",
+		DurationMinutes: 30,
+		Entries: []store.WorkoutEntry{
+			{ExerciseName: "Squat", Sets: 3, Reps: &reps, OrderIndex: 1},
+		},
+	}
+	h := NewWorkoutAPI(fakeWorkoutStore{workout: existing}, log.New(io.Discard, "", 0))
+	router := chi.NewRouter()
+	router.Put("/workouts/{id}", h.HandleUpdateWorkoutByID)
+
+	body := `{"title":"push","entries":[{"exercise_name":"Bench","sets":2,"reps":5,"order_index":1}]}`
+	req := httptest.NewRequest(http.MethodPut, "/workouts/1", strings.NewReader(body))
+	req = middleware.SetUser(req, &store.User{ID: 1})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got status %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	if existing.Title != "push" || len(existing.Entries) != 1 || existing.Entries[0].ExerciseName != "Bench" {
+		t.Fatalf("workout was not updated: %+v", existing)
 	}
 }

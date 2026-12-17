@@ -25,6 +25,7 @@
 			{...fieldProps}
 			{id}
 			type={visible ? 'text' : 'password'}
+			maxlength="72"
 			aria-describedby={[hint ? `${id}-hint` : null, error ? `${id}-error` : null]
 				.filter(Boolean)
 				.join(' ') || undefined}

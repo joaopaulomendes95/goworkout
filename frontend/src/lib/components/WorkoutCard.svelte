@@ -22,11 +22,11 @@
 				{#each workout.entries as entry (entry.id)}
 					<li>
 						{entry.exercise_name}: {entry.sets} sets
-						{#if entry.reps}
+						{#if entry.reps != null}
 							of {entry.reps} reps{/if}
-						{#if entry.duration_seconds}
+						{#if entry.duration_seconds != null}
 							for {entry.duration_seconds}s{/if}
-						{#if entry.weight}
+						{#if entry.weight != null}
 							at {entry.weight}kg{/if}
 						{#if entry.notes}
 							<span class="text-gray-500 italic">- "{entry.notes}"</span>{/if}

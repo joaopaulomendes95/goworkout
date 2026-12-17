@@ -3,12 +3,10 @@ package server
 import (
 	"net/http"
 	"os"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
-	"github.com/go-chi/httprate"
 )
 
 func (s *Server) RegisterRoutes() http.Handler {
@@ -53,9 +51,10 @@ func (s *Server) RegisterRoutes() http.Handler {
 	})
 
 	r.Get("/health", s.healthHandler)
-	// Registering and logging in both hash a password with bcrypt, so both are capped per IP.
-	r.With(httprate.LimitByIP(5, time.Minute)).Post("/users", s.UserAPI.HandleRegisterUser)
-	r.With(httprate.LimitByIP(20, time.Minute)).Post("/tokens/authentication", s.TokenAPI.HandleCreateToken)
+	// Login and registration have their own per-account limits in the handlers: the frontend
+	// server proxies these requests, so the API cannot rate-limit by the user's IP address.
+	r.Post("/users", s.UserAPI.HandleRegisterUser)
+	r.Post("/tokens/authentication", s.TokenAPI.HandleCreateToken)
 
 	return r
 }

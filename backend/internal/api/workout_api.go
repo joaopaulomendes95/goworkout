@@ -36,6 +36,8 @@ func workoutLimit(r *http.Request) int {
 	return n
 }
 
+const maxPGInt = 2_147_483_647 // PostgreSQL INTEGER upper bound.
+
 // validateWorkout rejects values the database would otherwise reject with a 500.
 func validateWorkout(workout *store.Workout) error {
 	if strings.TrimSpace(workout.Title) == "" {
@@ -47,6 +49,12 @@ func validateWorkout(workout *store.Workout) error {
 	if workout.DurationMinutes < 0 || workout.CaloriesBurned < 0 {
 		return errors.New("duration and calories cannot be negative")
 	}
+	if workout.DurationMinutes > maxPGInt || workout.CaloriesBurned > maxPGInt {
+		return errors.New("duration and calories are too large")
+	}
+	if len(workout.Entries) == 0 {
+		return errors.New("at least one entry is required")
+	}
 
 	for _, entry := range workout.Entries {
 		if strings.TrimSpace(entry.ExerciseName) == "" {
@@ -55,18 +63,21 @@ func validateWorkout(workout *store.Workout) error {
 		if len(entry.ExerciseName) > 255 {
 			return errors.New("exercise name must be at most 255 characters")
 		}
-		if entry.Sets < 1 {
-			return errors.New("each entry needs at least one set")
+		if entry.Sets < 1 || entry.Sets > maxPGInt {
+			return errors.New("each entry needs between 1 and 2147483647 sets")
 		}
 		// Mirrors the valid_workout_entry constraint: exactly one of reps or duration.
 		if (entry.Reps == nil) == (entry.DurationSeconds == nil) {
 			return errors.New("each entry needs sets of reps or a duration, not both")
 		}
-		if entry.Reps != nil && *entry.Reps < 0 {
-			return errors.New("reps cannot be negative")
+		if entry.Reps != nil && (*entry.Reps < 0 || *entry.Reps > maxPGInt) {
+			return errors.New("reps must be between 0 and 2147483647")
 		}
-		if entry.DurationSeconds != nil && *entry.DurationSeconds < 0 {
-			return errors.New("duration cannot be negative")
+		if entry.DurationSeconds != nil && (*entry.DurationSeconds < 0 || *entry.DurationSeconds > maxPGInt) {
+			return errors.New("duration must be between 0 and 2147483647")
+		}
+		if entry.OrderIndex < 0 || entry.OrderIndex > maxPGInt {
+			return errors.New("entry order index is out of range")
 		}
 		if entry.Weight != nil && (*entry.Weight < 0 || *entry.Weight > 999.99) {
 			return errors.New("weight must be between 0 and 999.99")

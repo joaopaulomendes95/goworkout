@@ -45,6 +45,8 @@ check:
 	@npm run check --prefix frontend
 	@echo "==> frontend lint"
 	@npm run lint --prefix frontend
+	@echo "==> frontend build"
+	@npm run build --prefix frontend
 	@echo "All checks passed."
 
 # Rebuild the API on save, without Docker. Run the frontend in a second terminal:

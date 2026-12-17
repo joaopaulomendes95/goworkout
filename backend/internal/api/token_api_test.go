@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/httprate"
+	"github.com/joaopaulomendes95/goworkout/internal/middleware"
 	"github.com/joaopaulomendes95/goworkout/internal/store"
 	"github.com/joaopaulomendes95/goworkout/internal/tokens"
 )
@@ -87,5 +89,57 @@ func TestCreateToken(t *testing.T) {
 				t.Fatalf("failed token save returned a token: %s", rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestLoginIsRateLimitedPerUsername(t *testing.T) {
+	h := NewTokenAPI(&fakeTokenStore{}, fakeUserStore{}, log.New(io.Discard, "", 0))
+	h.loginLimiter = httprate.NewRateLimiter(1, time.Minute)
+
+	post := func(username string) int {
+		body := `{"username":"` + username + `","password":"wrong"}`
+		req := httptest.NewRequest(http.MethodPost, "/tokens/authentication", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		h.HandleCreateToken(rec, req)
+		return rec.Code
+	}
+
+	if got := post("alice"); got != http.StatusUnauthorized {
+		t.Fatalf("first alice attempt: got %d, want 401", got)
+	}
+	if got := post("alice"); got != http.StatusTooManyRequests {
+		t.Fatalf("second alice attempt: got %d, want 429", got)
+	}
+	if got := post("bob"); got != http.StatusUnauthorized {
+		t.Fatalf("bob should have his own bucket: got %d, want 401", got)
+	}
+}
+
+func TestLogoutRevokesTokens(t *testing.T) {
+	tokenStore := &fakeTokenStore{}
+	h := NewTokenAPI(tokenStore, fakeUserStore{}, log.New(io.Discard, "", 0))
+
+	req := httptest.NewRequest(http.MethodDelete, "/tokens/authentication", nil)
+	req = middleware.SetUser(req, &store.User{ID: 7})
+	rec := httptest.NewRecorder()
+	h.HandleDeleteTokens(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("got status %d, want 204", rec.Code)
+	}
+	if !tokenStore.deleted {
+		t.Fatal("logout did not revoke the user's tokens")
+	}
+}
+
+func TestLogoutReportsStoreErrors(t *testing.T) {
+	h := NewTokenAPI(&fakeTokenStore{err: errors.New("db down")}, fakeUserStore{}, log.New(io.Discard, "", 0))
+	req := httptest.NewRequest(http.MethodDelete, "/tokens/authentication", nil)
+	req = middleware.SetUser(req, &store.User{ID: 7})
+	rec := httptest.NewRecorder()
+	h.HandleDeleteTokens(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("got status %d, want 500", rec.Code)
 	}
 }

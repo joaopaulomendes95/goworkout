@@ -3,16 +3,19 @@ import { form, query } from '$app/server';
 import { apiFetch, getUserWorkouts } from '#lib/server/api';
 import { pageLimit, requireToken } from '#lib/server/auth';
 import type { BackendWorkout, RemoteFormEntry } from '#lib/types';
+import { clampWorkoutLimit } from '#lib/workout-limits';
 
 /** Form fields arrive as strings; an empty input means "not set". */
-function toNumberOrNull(value: unknown): number | null {
+function parseOptionalNumber(value: unknown): number | null {
 	if (value === '' || value === null || value === undefined) return null;
-	const parsed = Number(value);
-	return Number.isFinite(parsed) ? parsed : null;
+	return Number(value);
 }
 
-const DEFAULT_LIMIT = 20;
-const MAX_LIMIT = 200;
+const MAX_INT32 = 2_147_483_647;
+
+function isIntInRange(value: number, min: number): boolean {
+	return Number.isInteger(value) && value >= min && value <= MAX_INT32;
+}
 
 export interface WorkoutsPage {
 	workouts: BackendWorkout[];
@@ -22,7 +25,7 @@ export interface WorkoutsPage {
 
 /** The user's newest `limit` workouts with their entries. */
 export const getWorkouts = query('unchecked', async (limit: number): Promise<WorkoutsPage> => {
-	const clamped = Math.min(Math.max(Number(limit) || DEFAULT_LIMIT, DEFAULT_LIMIT), MAX_LIMIT);
+	const clamped = clampWorkoutLimit(limit);
 	// One extra row tells us whether another page exists, without a count query.
 	const rows = await getUserWorkouts(requireToken(), clamped + 1);
 
@@ -48,11 +51,13 @@ export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async
 	const durationMinutes = Number(data.duration_minutes);
 	const caloriesBurned = Number(data.calories_burned);
 
-	if (!Number.isFinite(durationMinutes) || durationMinutes < 0) {
-		throw invalid(issue.duration_minutes('Duration must be zero or more minutes'));
+	if (!isIntInRange(durationMinutes, 0)) {
+		throw invalid(
+			issue.duration_minutes('Duration must be a whole number of minutes, zero or more')
+		);
 	}
-	if (!Number.isFinite(caloriesBurned) || caloriesBurned < 0) {
-		throw invalid(issue.calories_burned('Calories cannot be negative'));
+	if (!isIntInRange(caloriesBurned, 0)) {
+		throw invalid(issue.calories_burned('Calories must be a whole number, zero or more'));
 	}
 
 	const entries = (Array.isArray(data.entries) ? data.entries : []).map((entry, index) => {
@@ -60,13 +65,24 @@ export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async
 		const rowIssue = issue.entries[index]!;
 		const name = (entry.exercise_name ?? '').trim();
 		const sets = Number(entry.sets);
-		const reps = toNumberOrNull(entry.reps);
-		const duration = toNumberOrNull(entry.duration_seconds);
-		const weight = toNumberOrNull(entry.weight);
+		const reps = parseOptionalNumber(entry.reps);
+		const duration = parseOptionalNumber(entry.duration_seconds);
+		const weight = parseOptionalNumber(entry.weight);
 
 		if (!name) throw invalid(rowIssue.exercise_name('Exercise name is required'));
-		if (!Number.isFinite(sets) || sets < 1) {
-			throw invalid(rowIssue.sets('At least one set'));
+		if (name.length > 255) {
+			throw invalid(rowIssue.exercise_name('Exercise name must be at most 255 characters'));
+		}
+		if (!isIntInRange(sets, 1)) {
+			throw invalid(rowIssue.sets('At least one whole set'));
+		}
+		if (reps !== null && !isIntInRange(reps, 0)) {
+			throw invalid(rowIssue.reps('Reps must be a whole number, zero or more'));
+		}
+		if (duration !== null && !isIntInRange(duration, 0)) {
+			throw invalid(
+				rowIssue.duration_seconds('Duration must be a whole number of seconds, zero or more')
+			);
 		}
 		// Mirrors the database constraint: exactly one of reps or duration.
 		if ((reps === null) === (duration === null)) {
@@ -106,7 +122,7 @@ export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async
 	}
 
 	// The refreshed list travels back with this response, so the client needs no second call.
-	await getWorkouts(pageLimit(DEFAULT_LIMIT, MAX_LIMIT)).refresh();
+	await getWorkouts(pageLimit()).refresh();
 
 	return { ok: true };
 });
@@ -124,7 +140,7 @@ export const deleteWorkout = form<DeleteWorkoutInput, { ok: true }>('unchecked',
 		throw invalid(body.error ?? 'Could not delete the workout');
 	}
 
-	await getWorkouts(pageLimit(DEFAULT_LIMIT, MAX_LIMIT)).refresh();
+	await getWorkouts(pageLimit()).refresh();
 
 	return { ok: true };
 });

@@ -27,7 +27,7 @@ make test
 # Run integration tests (needs the database from `make dev`)
 make itest
 
-# Run every check: gofmt, vet, Go tests, frontend tests, types and lint
+# Run every check: gofmt, vet, Go tests, frontend tests, types, lint and build
 make check
 
 # Live reload (requires air)

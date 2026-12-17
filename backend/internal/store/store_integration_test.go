@@ -12,7 +12,7 @@ import (
 )
 
 // TestWorkoutOwnership needs a real Postgres. Run it with
-// `make itest` (GOWORKOUT_TEST_DB=1) after `make docker-run`.
+// `make itest` (GOWORKOUT_TEST_DB=1) after `make dev`.
 func TestWorkoutOwnership(t *testing.T) {
 	if os.Getenv("GOWORKOUT_TEST_DB") == "" {
 		t.Skip("set GOWORKOUT_TEST_DB=1 and start the database to run")

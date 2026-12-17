@@ -1,30 +1,18 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import PasswordField from '#lib/components/PasswordField.svelte';
-	import { focusFirstInvalid } from '#lib/validation';
+	import { focusIssuesOnChange } from '#lib/issue-focus.svelte.ts';
 	import { register } from '#lib/session.remote';
 
 	const allIssues = $derived(register.fields.allIssues() ?? []);
 	const formIssues = $derived(allIssues.filter((issue) => issue.path.length === 0));
 	let formEl = $state<HTMLFormElement | null>(null);
-	let lastFieldIssues = '';
-
-	$effect(() => {
-		const key = allIssues
-			.filter((issue) => issue.path.length > 0)
-			.map((issue) => `${issue.path.join('.')}:${issue.message}`)
-			.join('|');
-		if (!key) {
-			lastFieldIssues = '';
-			return;
-		}
-		if (key === lastFieldIssues || !formEl) return;
-		lastFieldIssues = key;
-		tick().then(() => focusFirstInvalid(formEl));
-	});
+	focusIssuesOnChange(
+		() => formEl,
+		() => allIssues
+	);
 </script>
 
 <svelte:head>

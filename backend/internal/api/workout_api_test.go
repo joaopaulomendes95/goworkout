@@ -38,7 +38,7 @@ func (f fakeWorkoutStore) GetWorkoutByID(id, userID int) (*store.Workout, error)
 
 func (f fakeWorkoutStore) UpdateWorkout(*store.Workout) error { return f.err }
 func (f fakeWorkoutStore) DeleteWorkout(id, userID int) error { return f.err }
-func (f fakeWorkoutStore) GetWorkoutsForUser(int, int) ([]store.Workout, error) {
+func (f fakeWorkoutStore) GetWorkoutsForUser(int, int, int) ([]store.Workout, error) {
 	return nil, f.err
 }
 
@@ -93,6 +93,26 @@ func TestGetWorkoutByIDOnlyReturnsTheOwnersWorkout(t *testing.T) {
 				t.Fatalf("got status %d, want %d", rec.Code, tc.wantStatus)
 			}
 		})
+	}
+}
+
+func TestWorkoutOffset(t *testing.T) {
+	tests := []struct {
+		query string
+		want  int
+	}{
+		{"", 0},
+		{"?offset=20", 20},
+		{"?offset=0", 0},
+		{"?offset=-3", 0},
+		{"?offset=abc", 0},
+	}
+
+	for _, tc := range tests {
+		req := httptest.NewRequest(http.MethodGet, "/workouts"+tc.query, nil)
+		if got := workoutOffset(req); got != tc.want {
+			t.Errorf("%q: got %d, want %d", tc.query, got, tc.want)
+		}
 	}
 }
 

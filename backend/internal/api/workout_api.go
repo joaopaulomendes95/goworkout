@@ -16,7 +16,9 @@ import (
 
 const (
 	defaultWorkoutLimit = 20
-	maxWorkoutLimit     = 200
+	// One extra row lets the frontend tell whether another page exists.
+	maxWorkoutLimit  = 201
+	maxWorkoutOffset = 2_147_483_647
 )
 
 // workoutLimit reads ?limit= from the request, clamped to something a page can render.
@@ -32,6 +34,23 @@ func workoutLimit(r *http.Request) int {
 	}
 	if n > maxWorkoutLimit {
 		return maxWorkoutLimit
+	}
+	return n
+}
+
+// workoutOffset reads ?offset= from the request, defaulting to the newest page.
+func workoutOffset(r *http.Request) int {
+	raw := r.URL.Query().Get("offset")
+	if raw == "" {
+		return 0
+	}
+
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		return 0
+	}
+	if n > maxWorkoutOffset {
+		return maxWorkoutOffset
 	}
 	return n
 }
@@ -111,7 +130,7 @@ func (wh *WorkoutAPI) HandleGetUserWorkouts(w http.ResponseWriter, r *http.Reque
 
 	wh.logger.Printf("INFO: [WorkoutAPI.HandleGetUserWorkouts] Fetching workouts for user ID: %d", currentUser.ID)
 
-	workouts, err := wh.workoutStore.GetWorkoutsForUser(currentUser.ID, workoutLimit(r))
+	workouts, err := wh.workoutStore.GetWorkoutsForUser(currentUser.ID, workoutLimit(r), workoutOffset(r))
 	if err != nil {
 		wh.logger.Printf("ERROR: [WorkoutAPI.HandleGetUserWorkouts] Failed to get workouts for user ID %d: %v", currentUser.ID, err)
 		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "Failed to retrieve workouts"})

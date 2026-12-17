@@ -59,6 +59,9 @@ export const register = form<RegisterInput, void>('unchecked', async (data, issu
 	if (!username) throw invalid(issue.username('Username is required'));
 	if (!email) throw invalid(issue.email('Email is required'));
 	if (!password) throw invalid(issue.password('Password is required'));
+	if (new TextEncoder().encode(password).length > 72) {
+		throw invalid(issue.password('Password must be at most 72 bytes long'));
+	}
 
 	const response = await apiFetch('/users', undefined, {
 		method: 'POST',

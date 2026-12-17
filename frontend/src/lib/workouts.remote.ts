@@ -1,36 +1,40 @@
 import { invalid } from '@sveltejs/kit';
 import { form, query } from '$app/server';
 import { apiFetch, getUserWorkouts } from '#lib/server/api';
-import { pageLimit, requireToken } from '#lib/server/auth';
+import { pageLimit, pageOffset, requireToken } from '#lib/server/auth';
 import type { BackendWorkout, RemoteFormEntry } from '#lib/types';
-import { clampWorkoutLimit } from '#lib/workout-limits';
-
-/** Form fields arrive as strings; an empty input means "not set". */
-function parseOptionalNumber(value: unknown): number | null {
-	if (value === '' || value === null || value === undefined) return null;
-	return Number(value);
-}
-
-const MAX_INT32 = 2_147_483_647;
-
-function isIntInRange(value: number, min: number): boolean {
-	return Number.isInteger(value) && value >= min && value <= MAX_INT32;
-}
+import { clampWorkoutLimit, clampWorkoutOffset } from '#lib/workout-limits';
+import { isIntInRange, parseOptionalNumber } from '#lib/workout-validation';
 
 export interface WorkoutsPage {
 	workouts: BackendWorkout[];
 	limit: number;
+	offset: number;
 	hasMore: boolean;
 }
 
-/** The user's newest `limit` workouts with their entries. */
-export const getWorkouts = query('unchecked', async (limit: number): Promise<WorkoutsPage> => {
-	const clamped = clampWorkoutLimit(limit);
-	// One extra row tells us whether another page exists, without a count query.
-	const rows = await getUserWorkouts(requireToken(), clamped + 1);
+export interface GetWorkoutsInput {
+	limit: number;
+	offset?: number;
+}
 
-	return { workouts: rows.slice(0, clamped), limit: clamped, hasMore: rows.length > clamped };
-});
+/** The user's newest `limit` workouts from `offset`, with their entries. */
+export const getWorkouts = query(
+	'unchecked',
+	async ({ limit, offset = 0 }: GetWorkoutsInput): Promise<WorkoutsPage> => {
+		const clamped = clampWorkoutLimit(limit);
+		const clampedOffset = clampWorkoutOffset(offset);
+		// One extra row tells us whether another page exists, without a count query.
+		const rows = await getUserWorkouts(requireToken(), clamped + 1, clampedOffset);
+
+		return {
+			workouts: rows.slice(0, clamped),
+			limit: clamped,
+			offset: clampedOffset,
+			hasMore: rows.length > clamped
+		};
+	}
+);
 
 export type AddWorkoutInput = {
 	title: string;
@@ -122,7 +126,7 @@ export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async
 	}
 
 	// The refreshed list travels back with this response, so the client needs no second call.
-	await getWorkouts(pageLimit()).refresh();
+	await getWorkouts({ limit: pageLimit(), offset: pageOffset() }).refresh();
 
 	return { ok: true };
 });
@@ -140,7 +144,7 @@ export const deleteWorkout = form<DeleteWorkoutInput, { ok: true }>('unchecked',
 		throw invalid(body.error ?? 'Could not delete the workout');
 	}
 
-	await getWorkouts(pageLimit()).refresh();
+	await getWorkouts({ limit: pageLimit(), offset: pageOffset() }).refresh();
 
 	return { ok: true };
 });

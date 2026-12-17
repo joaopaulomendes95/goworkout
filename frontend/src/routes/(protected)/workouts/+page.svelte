@@ -10,10 +10,17 @@
 
 	let { data }: PageProps = $props();
 	const workouts = $derived(data.workouts);
+	const nextPageHref = $derived(
+		workouts.offset === 0 && workouts.limit < MAX_WORKOUT_LIMIT
+			? resolve(`/(protected)/workouts?limit=${Math.min(workouts.limit + 20, MAX_WORKOUT_LIMIT)}`)
+			: resolve(
+					`/(protected)/workouts?limit=${workouts.limit}&offset=${workouts.offset + workouts.limit}`
+				)
+	);
 
 	async function retryWorkouts(reset: () => void) {
 		try {
-			await getWorkouts(data.workouts.limit).refresh();
+			await getWorkouts({ limit: data.workouts.limit, offset: data.workouts.offset }).refresh();
 		} catch {
 			// Keep the fallback visible if the retry itself fails.
 			return;
@@ -103,9 +110,7 @@
 
 		{#if workouts.hasMore}
 			<a
-				href={resolve(
-					`/(protected)/workouts?limit=${Math.min(workouts.limit + 20, MAX_WORKOUT_LIMIT)}`
-				)}
+				href={nextPageHref}
 				class="mt-4 inline-flex min-h-12 items-center rounded border border-blue-400 px-3 text-sm text-blue-300 hover:bg-blue-900"
 			>
 				Load more

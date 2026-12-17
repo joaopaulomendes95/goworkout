@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import EntryRow from '#lib/components/EntryRow.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
-	import { focusFirstInvalid } from '#lib/validation';
+	import { focusIssuesOnChange } from '#lib/issue-focus.svelte.ts';
 	import { addWorkout } from '#lib/workouts.remote';
 
 	type EntryFields = (typeof addWorkout.fields.entries)[number];
@@ -12,7 +11,6 @@
 	let rows = $state<number[]>([0]);
 	let nextKey = 1;
 	let formEl = $state<HTMLFormElement | null>(null);
-	let lastFieldIssues = '';
 
 	function addEntryRow() {
 		rows.push(nextKey++);
@@ -35,20 +33,10 @@
 
 	const allIssues = $derived(addWorkout.fields.allIssues() ?? []);
 	const formIssues = $derived(allIssues.filter((issue) => issue.path.length === 0));
-
-	$effect(() => {
-		const key = allIssues
-			.filter((issue) => issue.path.length > 0)
-			.map((issue) => `${issue.path.join('.')}:${issue.message}`)
-			.join('|');
-		if (!key) {
-			lastFieldIssues = '';
-			return;
-		}
-		if (key === lastFieldIssues || !formEl) return;
-		lastFieldIssues = key;
-		tick().then(() => focusFirstInvalid(formEl));
-	});
+	focusIssuesOnChange(
+		() => formEl,
+		() => allIssues
+	);
 </script>
 
 <form bind:this={formEl} {...addWorkout} class="space-y-4">

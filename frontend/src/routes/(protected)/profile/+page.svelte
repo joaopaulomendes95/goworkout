@@ -1,30 +1,18 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import type { PageProps } from './$types';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
-	import { focusFirstInvalid } from '#lib/validation';
+	import { focusIssuesOnChange } from '#lib/issue-focus.svelte.ts';
 	import { updateProfile } from '#lib/account.remote';
 
 	let { data }: PageProps = $props();
 	const allIssues = $derived(updateProfile.fields.allIssues() ?? []);
 	const formIssues = $derived(allIssues.filter((issue) => issue.path.length === 0));
 	let formEl = $state<HTMLFormElement | null>(null);
-	let lastFieldIssues = '';
-
-	$effect(() => {
-		const key = allIssues
-			.filter((issue) => issue.path.length > 0)
-			.map((issue) => `${issue.path.join('.')}:${issue.message}`)
-			.join('|');
-		if (!key) {
-			lastFieldIssues = '';
-			return;
-		}
-		if (key === lastFieldIssues || !formEl) return;
-		lastFieldIssues = key;
-		tick().then(() => focusFirstInvalid(formEl));
-	});
+	focusIssuesOnChange(
+		() => formEl,
+		() => allIssues
+	);
 
 	// Seed the form fields from the load. This runs during SSR as well as on the client, so the
 	// rendered inputs carry the values and a browser without JavaScript submits them. Reading
@@ -45,9 +33,7 @@
 	<h1 class="text-2xl font-semibold">Profile</h1>
 
 	{#each formIssues as issue, i (i)}
-		<Notice kind="error">
-			{issue.path.length > 0 ? `${issue.path.join('.')}: ` : ''}{issue.message}
-		</Notice>
+		<Notice kind="error">{issue.message}</Notice>
 	{/each}
 
 	<form bind:this={formEl} {...updateProfile} class="space-y-4 rounded-md bg-gray-800 p-4 shadow">

@@ -85,7 +85,7 @@ func TestWorkoutOwnership(t *testing.T) {
 	}
 
 	// The list has one workout with its entry.
-	list, err := workouts.GetWorkoutsForUser(owner.ID, 20)
+	list, err := workouts.GetWorkoutsForUser(owner.ID, 20, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestWorkoutOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create second workout: %v", err)
 	}
-	page, err := workouts.GetWorkoutsForUser(owner.ID, 1)
+	page, err := workouts.GetWorkoutsForUser(owner.ID, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

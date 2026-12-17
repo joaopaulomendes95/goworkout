@@ -11,6 +11,6 @@ export function getUserForToken(token: string) {
 	return userForToken(API_URL, token);
 }
 
-export function getUserWorkouts(token: string, limit: number) {
-	return workoutsForUser(API_URL, token, limit);
+export function getUserWorkouts(token: string, limit: number, offset = 0) {
+	return workoutsForUser(API_URL, token, limit, offset);
 }

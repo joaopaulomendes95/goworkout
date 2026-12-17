@@ -35,9 +35,10 @@ export async function userForToken(base: string, token: string): Promise<Backend
 export async function workoutsForUser(
 	base: string,
 	token: string,
-	limit: number
+	limit: number,
+	offset = 0
 ): Promise<BackendWorkout[]> {
-	const response = await fetchFrom(base, `/workouts?limit=${limit}`, token);
+	const response = await fetchFrom(base, `/workouts?limit=${limit}&offset=${offset}`, token);
 	if (!response.ok) throw new Error(`API error (${response.status}) fetching workouts.`);
 	const data = await response.json();
 

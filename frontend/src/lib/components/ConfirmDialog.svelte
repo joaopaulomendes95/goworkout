@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { Dialog } from 'bits-ui';
+	import { buttonVariants } from './ui/button';
 
 	let {
 		open = $bindable(false),
@@ -14,69 +16,31 @@
 		onconfirm: () => void;
 		children: Snippet;
 	} = $props();
-
-	// The native <dialog> provides the modal semantics: inert page, focus containment, top
-	// layer, ::backdrop, Esc and the back gesture, and focus returned to the invoker.
-	let dialog = $state<HTMLDialogElement | null>(null);
-
-	$effect(() => {
-		if (!dialog) return;
-		if (open && !dialog.open) dialog.showModal();
-		else if (!open && dialog.open) dialog.close();
-	});
-
-	// <form method="dialog"> sets returnValue to the clicked button's value. Esc and light
-	// dismiss leave it empty, and browsers differ on clearing it, so always reset it.
-	function onClose() {
-		open = false;
-		const choice = dialog?.returnValue;
-		if (dialog) dialog.returnValue = '';
-		if (choice === 'confirm') onconfirm();
-	}
 </script>
 
-<!-- closedby="any": Esc, the back gesture, or a click on the backdrop close it (a dismiss
-     cancels, which is the safe direction for a destructive action). -->
-<dialog
-	bind:this={dialog}
-	onclose={onClose}
-	closedby="any"
-	aria-labelledby="confirm-title"
-	class="m-auto w-full max-w-sm rounded-lg bg-gray-800 p-6 text-white shadow-xl backdrop:bg-black/60"
->
-	<h1 id="confirm-title" class="text-lg font-semibold">{title}</h1>
-	<div class="mt-2 text-sm text-gray-300">
-		{@render children()}
-	</div>
-
-	<form method="dialog" class="mt-6 flex justify-end gap-2">
-		<!-- Focus lands on the safe action, not on the destructive one. The dialog guide asks for
-		     this explicitly; the linter only sees autofocus on a page, not inside a modal. -->
-		<!-- svelte-ignore a11y_autofocus -->
-		<button
-			value="cancel"
-			autofocus
-			class="min-h-12 rounded border border-gray-600 px-4 text-sm text-gray-200 hover:bg-gray-700"
+<Dialog.Root bind:open>
+	<Dialog.Portal>
+		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
+		<Dialog.Content
+			class="border-border bg-card text-card-foreground fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border p-6 shadow-xl focus:outline-none"
 		>
-			Cancel
-		</button>
-		<button
-			value="confirm"
-			class="min-h-12 rounded bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-500"
-		>
-			{confirmLabel}
-		</button>
-	</form>
-</dialog>
-
-<style>
-	/* Scroll gestures inside the dialog or over the backdrop must not chain to the page behind. */
-	dialog:modal {
-		overscroll-behavior: contain;
-	}
-
-	dialog::backdrop {
-		overflow: hidden;
-		overscroll-behavior: contain;
-	}
-</style>
+			<Dialog.Title class="text-lg font-semibold">{title}</Dialog.Title>
+			<Dialog.Description class="text-muted-foreground mt-2 text-sm">
+				{@render children()}
+			</Dialog.Description>
+			<div class="mt-6 flex justify-end gap-2">
+				<Dialog.Close class={buttonVariants({ variant: 'outline' })}>Cancel</Dialog.Close>
+				<button
+					type="button"
+					class={buttonVariants({ variant: 'destructive' })}
+					onclick={() => {
+						open = false;
+						onconfirm();
+					}}
+				>
+					{confirmLabel}
+				</button>
+			</div>
+		</Dialog.Content>
+	</Dialog.Portal>
+</Dialog.Root>

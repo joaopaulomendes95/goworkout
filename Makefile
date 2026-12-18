@@ -8,17 +8,21 @@ build:
 # Develop everything with hot reload: database, Go API (air) and SvelteKit (vite).
 # Needs a .env in the repo root, see .env.example. Ctrl+C stops all three.
 dev:
-	@if docker compose -f docker-compose.dev.yml up 2>/dev/null; then \
-		: ; \
+	@test -f .env || { echo "Missing .env. Run: cp .env.example .env"; exit 1; }
+	@if docker compose version >/dev/null 2>&1; then \
+		docker compose -f docker-compose.dev.yml up --build; \
 	else \
 		echo "Falling back to Docker Compose V1"; \
-		docker-compose -f docker-compose.dev.yml up; \
+		docker-compose -f docker-compose.dev.yml up --build; \
 	fi
 
 # Stop the containers.
 dev-down:
-	@docker compose -f docker-compose.dev.yml down 2>/dev/null || \
-		docker-compose -f docker-compose.dev.yml down
+	@if docker compose version >/dev/null 2>&1; then \
+		docker compose -f docker-compose.dev.yml down; \
+	else \
+		docker-compose -f docker-compose.dev.yml down; \
+	fi
 
 # Test the application (no database needed, the store test skips itself)
 test:

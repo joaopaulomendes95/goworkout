@@ -10,14 +10,15 @@
 	} = $props();
 
 	const styles = {
-		error: 'border-red-600 bg-red-700 text-red-100',
-		success: 'border-green-600 bg-green-700 text-green-100'
+		error: 'border-destructive/30 bg-destructive/10 text-destructive',
+		success:
+			'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'
 	} as const;
 </script>
 
 <p
 	role={kind === 'error' ? 'alert' : 'status'}
-	class="mb-3 rounded border px-4 py-3 {styles[kind]}"
+	class="rounded-lg border px-3 py-2 text-sm {styles[kind]}"
 >
 	{@render children()}
 </p>

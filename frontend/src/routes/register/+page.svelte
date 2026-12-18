@@ -3,6 +3,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import PasswordField from '#lib/components/PasswordField.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { focusIssuesOnChange } from '#lib/issue-focus.svelte.ts';
 	import { register } from '#lib/session.remote';
 
@@ -16,23 +17,22 @@
 </script>
 
 <svelte:head>
-	<title>Create account · GoWorkout</title>
+	<title>Create account · TaskNest</title>
 </svelte:head>
 
-<div class="mx-auto mt-10 w-full max-w-md space-y-8 rounded-lg bg-gray-800 p-8 shadow-xl">
-	<div class="text-center">
-		<h1 class="text-3xl font-bold tracking-tight">Create Account</h1>
-		<p class="mt-2 text-sm text-gray-400">Join GoWorkout today!</p>
+<div
+	class="border-border bg-card text-card-foreground space-y-6 rounded-xl border p-6 shadow-sm sm:p-8"
+>
+	<div class="space-y-1 text-center">
+		<h1 class="text-2xl font-semibold tracking-tight">Create your account</h1>
+		<p class="text-muted-foreground text-sm">A calmer place for tasks and daily plans.</p>
 	</div>
 
 	{#each formIssues as issue, i (i)}
-		<Notice kind="error">
-			<strong class="font-bold">Registration Failed:</strong>
-			<span class="block sm:inline"> {issue.message}</span>
-		</Notice>
+		<Notice kind="error">{issue.message}</Notice>
 	{/each}
 
-	<form bind:this={formEl} {...register} class="space-y-6">
+	<form bind:this={formEl} {...register} class="space-y-4">
 		<Field
 			label="Username"
 			for="username"
@@ -72,7 +72,7 @@
 		<PasswordField
 			id="password"
 			label="Password"
-			hint="At least 8 characters."
+			hint="At least 8 characters, up to 72 bytes."
 			error={register.fields.password.issues()?.[0]?.message}
 			fieldProps={register.fields.password.as('password')}
 		/>
@@ -86,26 +86,24 @@
 			<textarea
 				{...register.fields.bio.as('text')}
 				id="bio"
-				rows="3"
+				rows="2"
 				aria-describedby="bio-hint"
 				class="field-textarea"
-				placeholder="Tell us a bit about yourself"></textarea>
+				placeholder="A little about you"></textarea>
 		</Field>
 
-		<button
+		<Button
 			type="submit"
+			class="w-full"
 			disabled={register.pending > 0}
 			aria-busy={register.pending > 0}
-			class="flex w-full justify-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800 disabled:opacity-60"
 		>
-			{register.pending > 0 ? 'Creating account…' : 'Create Account'}
-		</button>
+			{register.pending > 0 ? 'Creating account…' : 'Create account'}
+		</Button>
 	</form>
 
-	<p class="mt-6 text-center text-sm text-gray-400">
+	<p class="text-muted-foreground text-center text-sm">
 		Already have an account?
-		<a href={resolve('/login')} class="font-medium text-blue-400 hover:text-blue-300">
-			Log in here
-		</a>
+		<a href={resolve('/login')} class="text-primary hover:text-primary/80 font-medium">Log in</a>
 	</p>
 </div>

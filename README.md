@@ -1,23 +1,26 @@
-# goworkout
+# TaskNest
 
-This project is a basic web application to track workouts.
-Its a study subject to get familiar with GO, and frontend in general.
+A distraction-free task manager for people who don't need complicated project management.
 
-Special thanks to:
+TaskNest keeps tasks, deadlines, priorities, projects and labels in a calm workspace with a daily
+overview, List and Kanban board views, and simple recurring tasks.
 
-- https://github.com/Melkeydev/go-blueprint
-- https://github.com/go-chi/chi
-- https://github.com/air-verse/air
-- https://github.com/tailwindlabs/tailwindcss
-- https://github.com/neovim/neovim
+## Features
 
-Some way or another, these projects were either used as a reference or inspiration
+- Tasks with deadlines, priorities, status, notes, projects and labels.
+- Recurring tasks: completing a recurring task advances its next due date.
+- Today overview with overdue, due today, upcoming and completed-today sections.
+- Tasks page with List and Board views.
+- Projects and labels management.
+- Light and dark theme, responsive sidebar/mobile navigation.
+- All forms work without JavaScript.
 
 ## Technology Stack
 
 - **Backend**: Go with Chi router
-- **Frontend**: SvelteKit + Tailwind CSS, data through remote functions (`*.remote.ts`,
-  enabled by `experimental.remoteFunctions` — the flag is in `frontend/vite.config.ts`)
+- **Frontend**: SvelteKit 3 + Svelte 5 + Tailwind CSS 4, data through remote functions
+  (`*.remote.ts`, enabled by `experimental.remoteFunctions` in `frontend/vite.config.ts`)
+- **UI**: shadcn-svelte-style components with `bits-ui` primitives and `@lucide/svelte` icons
 - **Database**: PostgreSQL with Goose migrations
 - **Authentication**: Custom token-based auth (HttpOnly cookie on the frontend)
 
@@ -25,18 +28,19 @@ Some way or another, these projects were either used as a reference or inspirati
 
 Each half builds and ships on its own:
 
-- `backend/` - Go API. `Dockerfile`, `Dockerfile.dev`, `.air.toml`, migrations and tests live here.
-- `frontend/` - SvelteKit app. `Dockerfile` builds a Node server; it reads `API_URL` at runtime.
+- `backend/` - Go API, migrations, tests, Dockerfiles and local env example.
+- `frontend/` - SvelteKit app; its Node server reads `API_URL` at runtime.
 - `docker-compose.dev.yml` / `docker-compose.prod.yml` - run both together.
 
 Backend layout:
 
 - `cmd/app` - entry point
-- `internal/api` - REST handlers
+- `internal/api` - REST handlers (users, tokens, tasks, projects, labels)
 - `internal/store` - data access
 - `internal/server` - routes and server config
 - `internal/middleware` - auth middleware
-- `migrations/` - embedded PostgreSQL schema migrations
+- `migrations/` - embedded PostgreSQL schema migrations (`00008_tasknest.sql` replaces the old
+  workout tables with tasks, projects and labels)
 
 ## Requirements
 
@@ -61,8 +65,6 @@ make dev
 - Database: PostgreSQL on port 5432
 - `Ctrl+C` stops all three. `make dev-down` if something is left running.
 
-The database is only started once; edits to Go or Svelte files need no restart.
-
 ### Without Docker
 
 Two terminals, both hot reloading:
@@ -78,7 +80,7 @@ npm run dev --prefix frontend            # terminal 2: frontend
 
 ### Poking the API
 
-`curls.txt` has the requests for every endpoint (register, login, workouts, profile, logout).
+`curls.txt` has requests for auth, tasks, projects, labels and profile.
 
 ---
 
@@ -102,14 +104,14 @@ npm run lint --prefix frontend            # prettier + eslint
 ## Deploy
 
 The two halves deploy separately. The browser only talks to the frontend, and the frontend's
-Node server talks to the API, so a split deployment needs no CORS setup and no token in
-browser JavaScript. Set `API_URL` (frontend) to the API's public URL and `ALLOWED_ORIGIN`
+Node server talks to the API, so a split deployment needs no CORS setup and no token in browser
+JavaScript. Set `API_URL` (frontend) to the API's public URL and `ALLOWED_ORIGIN`
 (backend) to the frontend's public URL.
 
 ### Backend alone
 
 ```bash
-docker build -t goworkout-api ./backend
+docker build -t tasknest-api ./backend
 
 docker run -p 8080:8080 \
   -e GOWORKOUT_DB_HOST=db.example.com \
@@ -120,26 +122,27 @@ docker run -p 8080:8080 \
   -e GOWORKOUT_DB_SCHEMA=public \
   -e GOWORKOUT_DB_SSLMODE=require \
   -e ALLOWED_ORIGIN=https://app.example.com \
-  goworkout-api
+  tasknest-api
 ```
 
-Migrations run on start, so the database only has to exist. The image is a static binary
-running as a non-root user. `GET /health` reports the database status for a probe.
+Migrations run on start, so the database only has to exist. The image is a static binary running
+as a non-root user. `GET /health` reports the database status for a probe. Migration 8 drops the
+old workout tables; back up old data before upgrading a database you want to keep.
 
 ### Frontend alone
 
 ```bash
-docker build -t goworkout-web ./frontend
+docker build -t tasknest-web ./frontend
 
 docker run -p 3000:3000 \
   -e API_URL=https://api.example.com \
   -e ORIGIN=https://app.example.com \
-  goworkout-web
+  tasknest-web
 ```
 
 This is a Node server, not static files: the auth token lives in an HttpOnly cookie and every
-API call is made server-side. `API_URL` is read at runtime, and `ORIGIN` must be the public
-URL of this app (adapter-node uses it for redirects and its origin check).
+API call is made server-side. `API_URL` is read at runtime, and `ORIGIN` must be the public URL
+of this app (adapter-node uses it for redirects and its origin check).
 
 ### Both together
 
@@ -148,7 +151,9 @@ cp .env.example .env
 docker compose -f docker-compose.prod.yml up --build
 ```
 
-Frontend on <http://localhost:3000>. The API is only reachable inside the compose network; the database is not published to the host. Replace the example `GOWORKOUT_DB_PASSWORD` before running this outside localhost.
+Frontend on <http://localhost:3000>. The API is only reachable inside the compose network and the
+database is not published to the host. Replace the example `GOWORKOUT_DB_PASSWORD` before running
+this outside localhost.
 
 ---
 

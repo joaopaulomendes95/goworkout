@@ -37,7 +37,7 @@
 			aria-pressed={visible}
 			aria-label={visible ? 'Hide password' : 'Show password'}
 			onclick={() => (visible = !visible)}
-			class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-xs font-medium text-blue-400 hover:text-blue-300"
+			class="text-primary hover:text-primary/80 absolute inset-y-0 right-0 inline-flex items-center px-3 text-xs font-medium"
 		>
 			{visible ? 'Hide' : 'Show'}
 		</button>

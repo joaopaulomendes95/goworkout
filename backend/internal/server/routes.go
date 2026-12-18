@@ -45,11 +45,22 @@ func (s *Server) RegisterRoutes() http.Handler {
 		r.Put("/users/me", s.Middleware.RequireUser(s.UserAPI.HandleUpdateCurrentUser))
 		r.Delete("/tokens/authentication", s.Middleware.RequireUser(s.TokenAPI.HandleDeleteTokens))
 
-		r.Get("/workouts", s.Middleware.RequireUser(s.WorkoutAPI.HandleGetUserWorkouts))
-		r.Get("/workouts/{id}", s.Middleware.RequireUser(s.WorkoutAPI.HandleGetWorkoutByID))
-		r.Post("/workouts", s.Middleware.RequireUser(s.WorkoutAPI.HandleCreateWorkout))
-		r.Put("/workouts/{id}", s.Middleware.RequireUser(s.WorkoutAPI.HandleUpdateWorkoutByID))
-		r.Delete("/workouts/{id}", s.Middleware.RequireUser(s.WorkoutAPI.HandleDeleteWorkoutByID))
+		r.Get("/projects", s.Middleware.RequireUser(s.ProjectAPI.HandleGetProjects))
+		r.Post("/projects", s.Middleware.RequireUser(s.ProjectAPI.HandleCreateProject))
+		r.Put("/projects/{id}", s.Middleware.RequireUser(s.ProjectAPI.HandleUpdateProject))
+		r.Delete("/projects/{id}", s.Middleware.RequireUser(s.ProjectAPI.HandleDeleteProject))
+
+		r.Get("/labels", s.Middleware.RequireUser(s.LabelAPI.HandleGetLabels))
+		r.Post("/labels", s.Middleware.RequireUser(s.LabelAPI.HandleCreateLabel))
+		r.Put("/labels/{id}", s.Middleware.RequireUser(s.LabelAPI.HandleUpdateLabel))
+		r.Delete("/labels/{id}", s.Middleware.RequireUser(s.LabelAPI.HandleDeleteLabel))
+
+		r.Get("/tasks", s.Middleware.RequireUser(s.TaskAPI.HandleGetTasks))
+		r.Get("/tasks/{id}", s.Middleware.RequireUser(s.TaskAPI.HandleGetTaskByID))
+		r.Post("/tasks", s.Middleware.RequireUser(s.TaskAPI.HandleCreateTask))
+		r.Put("/tasks/{id}", s.Middleware.RequireUser(s.TaskAPI.HandleUpdateTask))
+		r.Patch("/tasks/{id}/status", s.Middleware.RequireUser(s.TaskAPI.HandleSetTaskStatus))
+		r.Delete("/tasks/{id}", s.Middleware.RequireUser(s.TaskAPI.HandleDeleteTask))
 	})
 
 	r.Get("/health", s.healthHandler)

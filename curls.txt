@@ -1,93 +1,41 @@
-// Create user
-
+# Create user
 curl -X POST "http://localhost:8080/users" \
      -H "Content-Type: application/json" \
-     -d '{
-          "username": "joao",
-          "email": "joao@mail.com",
-          "password": "SecureP@ssword123",
-          "bio": "Physical activity noob"
-        }'
+     -d '{"username":"joao","email":"joao@mail.com","password":"SecureP@ssword123","bio":"Hello"}'
 
-
-// Create Token
-
+# Create token
 curl -X POST "http://localhost:8080/tokens/authentication" \
      -H "Content-Type: application/json" \
-     -d '{
-          "username": "joao",
-          "password": "SecureP@ssword123"
-        }'
+     -d '{"username":"joao","password":"SecureP@ssword123"}'
 
-// Create workout (replace YOUR_TOKEN with actual token from login response)
+# Projects (replace YOUR_TOKEN)
+curl -X POST "http://localhost:8080/projects" \
+     -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+     -d '{"name":"Home","color":"#6366F1"}'
+curl -X GET "http://localhost:8080/projects" -H "Authorization: Bearer YOUR_TOKEN"
 
-curl -X POST "http://localhost:8080/workouts" \
-     -H "Authorization: Bearer YOUR_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{
-          "title": "Morning Cardio",
-          "description": "A light 30-minute jog to start the day.",
-          "duration_minutes": 30,
-          "calories_burned": 300,
-          "entries": [
-              {
-                  "exercise_name": "Jogging",
-                  "sets": 1,
-                  "duration_seconds": 1800,
-                  "weight": 0,
-                  "notes": "Maintain a steady pace",
-                  "order_index": 1
-              }
-          ]
-        }'
+# Labels (replace YOUR_TOKEN)
+curl -X POST "http://localhost:8080/labels" \
+     -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+     -d '{"name":"Errands","color":"#10B981"}'
+curl -X GET "http://localhost:8080/labels" -H "Authorization: Bearer YOUR_TOKEN"
 
-// Edit workout (replace YOUR_TOKEN and {id})
+# Tasks (replace YOUR_TOKEN and {id})
+curl -X POST "http://localhost:8080/tasks" \
+     -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+     -d '{"title":"Pay rent","description":"Monthly payment","priority":"high","due_date":"2026-12-20","recurrence":"monthly","project_id":1,"label_ids":[1]}'
+curl -X GET "http://localhost:8080/tasks" -H "Authorization: Bearer YOUR_TOKEN"
+curl -X PUT "http://localhost:8080/tasks/{id}" \
+     -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+     -d '{"title":"Pay rent now","description":"","priority":"medium","due_date":null,"recurrence":"none","project_id":null,"label_ids":[]}'
+curl -X PATCH "http://localhost:8080/tasks/{id}/status" \
+     -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+     -d '{"status":"done"}'
+curl -X DELETE "http://localhost:8080/tasks/{id}" -H "Authorization: Bearer YOUR_TOKEN"
 
-curl -X PUT "http://localhost:8080/workouts/{id}" \
-     -H "Authorization: Bearer YOUR_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{
-          "title": "Updated Cardio",
-          "description": "A relaxed 45-minute walk after dinner.",
-          "duration_minutes": 45,
-          "calories_burned": 250,
-          "entries": [
-              {
-                  "exercise_name": "Walking",
-                  "sets": 1,
-                  "duration_seconds": 2700,
-                  "weight": 0,
-                  "notes": "Keep a steady pace",
-                  "order_index": 1
-              }
-          ]
-        }'
-
-// Current user (replace YOUR_TOKEN)
-
-curl -X GET "http://localhost:8080/users/me" \
-     -H "Authorization: Bearer YOUR_TOKEN"
-
-
-// List workouts (replace YOUR_TOKEN)
-
-curl -X GET "http://localhost:8080/workouts?limit=20" \
-     -H "Authorization: Bearer YOUR_TOKEN"
-
-
-// Logout: revoke every token of the user (replace YOUR_TOKEN)
-
-curl -X DELETE "http://localhost:8080/tokens/authentication" \
-     -H "Authorization: Bearer YOUR_TOKEN"
-
-
-// Update your profile (replace YOUR_TOKEN)
-
+# Current user / profile / logout
+curl -X GET "http://localhost:8080/users/me" -H "Authorization: Bearer YOUR_TOKEN"
 curl -X PUT "http://localhost:8080/users/me" \
-     -H "Authorization: Bearer YOUR_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{
-          "username": "joao",
-          "email": "joao@mail.com",
-          "bio": "Still a physical activity noob"
-        }'
+     -H "Authorization: Bearer YOUR_TOKEN" -H "Content-Type: application/json" \
+     -d '{"username":"joao","email":"joao@mail.com","bio":"Hello"}'
+curl -X DELETE "http://localhost:8080/tokens/authentication" -H "Authorization: Bearer YOUR_TOKEN"

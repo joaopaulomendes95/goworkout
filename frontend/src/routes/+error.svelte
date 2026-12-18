@@ -4,7 +4,7 @@
 </script>
 
 <svelte:head>
-	<title>{page.status} · GoWorkout</title>
+	<title>{page.status} · TaskNest</title>
 </svelte:head>
 
 <div class="mx-auto max-w-md space-y-4 py-16 text-center">

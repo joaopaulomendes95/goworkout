@@ -2,6 +2,8 @@
 	import type { PageProps } from './$types';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Card from '#lib/components/Card.svelte';
 	import { focusIssuesOnChange } from '#lib/issue-focus.svelte.ts';
 	import { updateProfile } from '#lib/account.remote';
 
@@ -14,9 +16,7 @@
 		() => allIssues
 	);
 
-	// Seed the form fields from the load. This runs during SSR as well as on the client, so the
-	// rendered inputs carry the values and a browser without JavaScript submits them. Reading
-	// the load's value once at init is the point, hence the ignore.
+	// Seed the form fields from the load so saving works without JavaScript.
 	// svelte-ignore state_referenced_locally
 	updateProfile.fields.username.set(data.profile.username);
 	// svelte-ignore state_referenced_locally
@@ -26,66 +26,70 @@
 </script>
 
 <svelte:head>
-	<title>Profile · GoWorkout</title>
+	<title>Profile · TaskNest</title>
 </svelte:head>
 
-<div class="mx-auto max-w-md space-y-4">
-	<h1 class="text-2xl font-semibold">Profile</h1>
+<div class="mx-auto max-w-xl space-y-6">
+	<div>
+		<h1 class="text-2xl font-semibold tracking-tight">Profile</h1>
+		<p class="text-muted-foreground mt-1 text-sm">Manage the account details shown in TaskNest.</p>
+	</div>
 
-	{#each formIssues as issue, i (i)}
-		<Notice kind="error">{issue.message}</Notice>
-	{/each}
+	<Card class="p-5 sm:p-6">
+		<form bind:this={formEl} {...updateProfile} class="space-y-4">
+			{#each formIssues as issue, i (i)}
+				<Notice kind="error">{issue.message}</Notice>
+			{/each}
 
-	<form bind:this={formEl} {...updateProfile} class="space-y-4 rounded-md bg-gray-800 p-4 shadow">
-		<Field
-			label="Username"
-			for="username"
-			error={updateProfile.fields.username.issues()?.[0]?.message}
-		>
-			<input
-				{...updateProfile.fields.username.as('text')}
-				id="username"
-				required
-				minlength="3"
-				maxlength="20"
-				autocomplete="username"
-				autocapitalize="none"
-				autocorrect="off"
-				spellcheck="false"
-				class="field-input"
-			/>
-		</Field>
+			<Field
+				label="Username"
+				for="username"
+				error={updateProfile.fields.username.issues()?.[0]?.message}
+			>
+				<input
+					{...updateProfile.fields.username.as('text')}
+					id="username"
+					required
+					minlength="3"
+					maxlength="20"
+					autocomplete="username"
+					autocapitalize="none"
+					autocorrect="off"
+					spellcheck="false"
+					class="field-input"
+				/>
+			</Field>
 
-		<Field label="Email" for="email" error={updateProfile.fields.email.issues()?.[0]?.message}>
-			<input
-				{...updateProfile.fields.email.as('email')}
-				id="email"
-				required
-				autocomplete="email"
-				autocapitalize="none"
-				autocorrect="off"
-				spellcheck="false"
-				class="field-input"
-			/>
-		</Field>
+			<Field label="Email" for="email" error={updateProfile.fields.email.issues()?.[0]?.message}>
+				<input
+					{...updateProfile.fields.email.as('email')}
+					id="email"
+					required
+					autocomplete="email"
+					autocapitalize="none"
+					autocorrect="off"
+					spellcheck="false"
+					class="field-input"
+				/>
+			</Field>
 
-		<Field label="Bio" for="bio" error={updateProfile.fields.bio.issues()?.[0]?.message}>
-			<textarea
-				{...updateProfile.fields.bio.as('text')}
-				value={updateProfile.fields.bio.value() ?? ''}
-				id="bio"
-				rows="3"
-				class="field-textarea"
-				placeholder="Tell us a bit about yourself"></textarea>
-		</Field>
+			<Field label="Bio" for="bio" error={updateProfile.fields.bio.issues()?.[0]?.message}>
+				<textarea
+					{...updateProfile.fields.bio.as('text')}
+					value={updateProfile.fields.bio.value() ?? ''}
+					id="bio"
+					rows="3"
+					class="field-textarea"
+					placeholder="A little about you"></textarea>
+			</Field>
 
-		<button
-			type="submit"
-			disabled={updateProfile.pending > 0}
-			aria-busy={updateProfile.pending > 0}
-			class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
-		>
-			{updateProfile.pending > 0 ? 'Saving…' : 'Save changes'}
-		</button>
-	</form>
+			<Button
+				type="submit"
+				disabled={updateProfile.pending > 0}
+				aria-busy={updateProfile.pending > 0}
+			>
+				{updateProfile.pending > 0 ? 'Saving…' : 'Save changes'}
+			</Button>
+		</form>
+	</Card>
 </div>

@@ -36,15 +36,15 @@
 	});
 </script>
 
-<div>
-	<label for={id} class="block text-sm font-medium text-gray-300">{label}</label>
-	<div class="mt-1">
+<div class="space-y-1.5">
+	<label for={id} class="text-foreground block text-sm font-medium">{label}</label>
+	<div>
 		{@render children()}
 	</div>
 	{#if hint}
-		<p id={hintId} class="mt-1 text-xs text-gray-400">{hint}</p>
+		<p id={hintId} class="text-muted-foreground text-xs">{hint}</p>
 	{/if}
 	{#if error}
-		<p id={errorId} class="mt-1 text-sm text-red-400">{error}</p>
+		<p id={errorId} class="text-destructive text-xs">{error}</p>
 	{/if}
 </div>

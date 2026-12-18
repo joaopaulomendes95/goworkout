@@ -21,7 +21,9 @@ import (
 type Server struct {
 	port       int
 	Logger     *log.Logger
-	WorkoutAPI *api.WorkoutAPI
+	TaskAPI    *api.TaskAPI
+	ProjectAPI *api.ProjectAPI
+	LabelAPI   *api.LabelAPI
 	UserAPI    *api.UserAPI
 	TokenAPI   *api.TokenAPI
 	Middleware middleware.UserMiddleware
@@ -43,11 +45,15 @@ func NewServer() *http.Server {
 		panic(err)
 	}
 
-	workoutStore := store.NewPostgresWorkoutStore(pgDB)
+	taskStore := store.NewPostgresTaskStore(pgDB)
+	projectStore := store.NewPostgresProjectStore(pgDB)
+	labelStore := store.NewPostgresLabelStore(pgDB)
 	userStore := store.NewPostgresUserStore(pgDB)
 	tokenStore := store.NewPostgresTokenStore(pgDB)
 
-	workoutAPI := api.NewWorkoutAPI(workoutStore, logger)
+	taskAPI := api.NewTaskAPI(taskStore, logger)
+	projectAPI := api.NewProjectAPI(projectStore, logger)
+	labelAPI := api.NewLabelAPI(labelStore, logger)
 	userAPI := api.NewUserAPI(userStore, logger)
 	tokenAPI := api.NewTokenAPI(tokenStore, userStore, logger)
 	middlewareHandler := middleware.UserMiddleware{UserStore: userStore}
@@ -55,7 +61,9 @@ func NewServer() *http.Server {
 	server := &Server{
 		port:       port,
 		Logger:     logger,
-		WorkoutAPI: workoutAPI,
+		TaskAPI:    taskAPI,
+		ProjectAPI: projectAPI,
+		LabelAPI:   labelAPI,
 		UserAPI:    userAPI,
 		TokenAPI:   tokenAPI,
 		Middleware: middlewareHandler,

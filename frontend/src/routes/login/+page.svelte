@@ -4,6 +4,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import PasswordField from '#lib/components/PasswordField.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { login } from '#lib/session.remote';
 
 	const justRegistered = $derived(page.url.searchParams.get('registered') === 'true');
@@ -13,30 +14,26 @@
 </script>
 
 <svelte:head>
-	<title>Log in · GoWorkout</title>
+	<title>Log in · TaskNest</title>
 </svelte:head>
 
-<div class="mx-auto mt-10 w-full max-w-md space-y-6 rounded-lg bg-gray-800 p-8 shadow-xl">
-	<div class="text-center">
-		<h1 class="text-3xl font-bold tracking-tight">Log in</h1>
-		<p class="mt-2 text-sm text-gray-400">Access your GoWorkout account</p>
+<div
+	class="border-border bg-card text-card-foreground space-y-6 rounded-xl border p-6 shadow-sm sm:p-8"
+>
+	<div class="space-y-1 text-center">
+		<h1 class="text-2xl font-semibold tracking-tight">Welcome back</h1>
+		<p class="text-muted-foreground text-sm">Sign in to keep your day on track.</p>
 	</div>
 
 	{#if justRegistered}
-		<Notice kind="success">
-			<strong class="font-bold">Registration successful!</strong>
-			<span class="block sm:inline"> Please log in.</span>
-		</Notice>
+		<Notice kind="success">Account created. Log in to get started.</Notice>
 	{/if}
 
 	{#each formIssues as issue, i (i)}
-		<Notice kind="error">
-			<strong class="font-bold">Login Failed:</strong>
-			<span class="block sm:inline"> {issue.message}</span>
-		</Notice>
+		<Notice kind="error">{issue.message}</Notice>
 	{/each}
 
-	<form {...login} class="space-y-6">
+	<form {...login} class="space-y-4">
 		<input
 			{...login.fields.redirectTo.as('hidden', page.url.searchParams.get('redirectTo') ?? '')}
 		/>
@@ -63,20 +60,15 @@
 			fieldProps={login.fields.password.as('password')}
 		/>
 
-		<button
-			type="submit"
-			disabled={login.pending > 0}
-			aria-busy={login.pending > 0}
-			class="flex w-full justify-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800 disabled:opacity-60"
-		>
+		<Button type="submit" class="w-full" disabled={login.pending > 0} aria-busy={login.pending > 0}>
 			{login.pending > 0 ? 'Logging in…' : 'Log in'}
-		</button>
+		</Button>
 	</form>
 
-	<p class="mt-4 text-center text-sm text-gray-400">
+	<p class="text-muted-foreground text-center text-sm">
 		Don't have an account?
-		<a href={resolve('/register')} class="font-medium text-blue-400 hover:text-blue-300">
-			Register here
+		<a href={resolve('/register')} class="text-primary hover:text-primary/80 font-medium">
+			Create one
 		</a>
 	</p>
 </div>

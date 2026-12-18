@@ -16,7 +16,9 @@ func TestGlobalAuthRateLimits(t *testing.T) {
 	s := &Server{
 		UserAPI:    api.NewUserAPI(nil, logger),
 		TokenAPI:   api.NewTokenAPI(nil, nil, logger),
-		WorkoutAPI: api.NewWorkoutAPI(nil, logger),
+		TaskAPI:    api.NewTaskAPI(nil, logger),
+		ProjectAPI: api.NewProjectAPI(nil, logger),
+		LabelAPI:   api.NewLabelAPI(nil, logger),
 	}
 	handler := s.RegisterRoutes()
 

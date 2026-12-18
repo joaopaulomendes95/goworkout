@@ -8,7 +8,7 @@ function hasControlCharacters(value: string): boolean {
 }
 
 export function safeRedirectTo(value: string | undefined): string {
-	if (!value || !value.startsWith('/') || value.startsWith('//')) return '/workouts';
-	if (value.includes('\\') || hasControlCharacters(value)) return '/workouts';
+	if (!value || !value.startsWith('/') || value.startsWith('//')) return '/today';
+	if (value.includes('\\') || hasControlCharacters(value)) return '/today';
 	return value;
 }

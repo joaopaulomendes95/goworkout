@@ -7,62 +7,42 @@ The things `make check` cannot prove. Run this list once before merging a UI cha
 
 Devtools → Settings → Debugger → **Disable JavaScript**, then reload.
 
-- [ ] **Register** at `/register` → redirects to `/login?registered=true`, row lands in `users`.
-- [ ] **Log in** → redirects to `/workouts` and a session cookie is set.
-- [ ] **Add a workout** with two entries → saved, list shows it after the redirect.
-- [ ] **Delete** a workout → deletes immediately (no dialog — the confirmation is an enhancement).
-- [ ] **Profile** at `/profile` shows the current username, email, and bio in the inputs, and
-      saving changes the row in `users` (not an empty-submit validation error).
+- [ ] **Register** at `/register` → redirects to `/login?registered=true`.
+- [ ] **Log in** → redirects to `/today` and a session cookie is set.
+- [ ] **Add a task** on Today or Tasks → saved and shown in the list.
+- [ ] **Change status** with the To do / In progress / Done buttons → saved after reload.
+- [ ] **Edit details** → change title, due date, priority, project, label or recurrence and save.
+- [ ] **Delete task** → deletes immediately (the confirmation dialog is an enhancement).
+- [ ] **Projects & labels** at `/projects` → create, edit and delete rows.
+- [ ] **Profile** at `/profile` shows the current values and saving changes the row.
 
-## Dialog (delete confirmation, JavaScript on)
+## Dialog and theme
 
-- [ ] Clicking **Delete** opens the dialog with focus on **Cancel**.
-- [ ] `Esc` closes it and nothing is deleted.
-- [ ] Clicking the backdrop closes it and nothing is deleted.
-- [ ] **Cancel** returns focus to the Delete button.
-- [ ] **Delete** in the dialog removes the workout and the card disappears.
-
-## Workout entries (JavaScript on)
-
-- [ ] Add a workout with three entry rows, give them distinct values, remove the middle row →
-      the remaining rows keep their own values and are renumbered Entry 1 / Entry 2.
-- [ ] Submit a row with neither reps nor duration → the error appears under the field, focus
-      moves to the first invalid control, and the form keeps what was typed.
+- [ ] Clicking **Delete task** opens the confirmation dialog; Cancel closes it and deletes nothing.
+- [ ] Confirming **Delete task** removes the card.
+- [ ] The theme button switches light/dark, persists across reload and is respected on first paint.
 
 ## Validation
 
-- [ ] Submit the login form empty → focus moves to the username field (native validation).
-- [ ] Type one character in a username with `minlength`, blur → the field turns red
-      (`:user-invalid`) **and** `aria-invalid="true"` appears in devtools; its validation message
-      is listed in `aria-describedby`.
-- [ ] Fix it → the red goes away, `aria-invalid` flips to `"false"`, and the message is removed
-      from `aria-describedby`.
-- [ ] With a screen reader (or the accessibility pane's live region), a blurred invalid field is
-      announced once, not on every keystroke.
-- [ ] Submit registration with an empty username → the error appears under the field once, not
-      also in a top banner.
+- [ ] Submit a task with an empty title → the error appears under the title field, focus moves to it.
+- [ ] Submit a due date manually in an invalid format → the error points at the due date field.
+- [ ] A blurred invalid login field gets `aria-invalid="true"` and a described-by message.
+- [ ] Project/label names over 100 characters are rejected with a field error.
 
-## Site menu
+## Views
 
-- [ ] At 360 px the header shows the brand and a **Menu** button; the button opens the link list.
-- [ ] The list stays inside the viewport and scrolls if needed.
-- [ ] At 1200 px the same links sit inline and the **Menu** button is gone.
-- [ ] The current page is underlined and announced as current, in both layouts.
-
-## Page transitions
-
-- [ ] Navigating between pages cross-fades once.
-- [ ] With the OS/browser set to **reduce motion**, navigation is instant.
-
-## Error boundary
-
-- [ ] Temporarily `throw new Error('boom')` at the top of `WorkoutCard`'s markup → the list area
-      shows the fallback with **Try again**, the rest of the page still works. Revert.
+- [ ] Today shows overdue, due today, next 7 days and done-today sections with accurate counts.
+- [ ] Tasks has List and Board views; the Board shows To do / In progress / Done columns.
+- [ ] Completing a recurring task advances its due date and keeps it open.
+- [ ] At 360 px the sidebar is replaced by the mobile header and horizontally scrollable nav.
+- [ ] Navigating between pages cross-fades once; with reduced motion it is instant.
 
 ## What to check when this fails
 
-- Remote form field names carry the form id (`username/<id>/updateProfile`); a 500 mentioning
+- Remote form field names carry the form id (`title/<id>/addTask`); a 500 mentioning
   `form_field_unbound` means a field was posted under the wrong name.
 - The no-JavaScript flows can be reproduced with `curl` by copying the `action` and `name`
   attributes straight from the rendered HTML and sending `Accept: text/html` (SvelteKit treats a
   `*/*` POST as an action-JSON request and returns 405).
+- `make itest` uses the PostgreSQL database from `make dev`; it runs the TaskNest migration and
+  ownership checks.

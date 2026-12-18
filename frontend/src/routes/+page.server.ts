@@ -2,5 +2,5 @@ import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	throw redirect(303, locals.authenticated ? '/workouts' : '/login');
+	throw redirect(303, locals.authenticated ? '/today' : '/login');
 };

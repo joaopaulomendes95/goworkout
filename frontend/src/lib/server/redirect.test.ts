@@ -4,12 +4,12 @@ import { safeRedirectTo } from './redirect.ts';
 
 test('keeps same-site redirect paths', () => {
 	assert.equal(safeRedirectTo('/profile'), '/profile');
-	assert.equal(safeRedirectTo('/workouts?limit=40'), '/workouts?limit=40');
+	assert.equal(safeRedirectTo('/today?view=list'), '/today?view=list');
 });
 
 test('rejects off-site redirect forms', () => {
 	for (const value of ['https://evil.example', '//evil.example', '/\\evil.example', '/\nevil']) {
-		assert.equal(safeRedirectTo(value), '/workouts', value);
+		assert.equal(safeRedirectTo(value), '/today', value);
 	}
-	assert.equal(safeRedirectTo(undefined), '/workouts');
+	assert.equal(safeRedirectTo(undefined), '/today');
 });

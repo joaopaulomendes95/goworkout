@@ -1,10 +1,10 @@
-# AGENTS.md - GoWorkout Project Guidelines
+# AGENTS.md - TaskNest Project Guidelines
 
 This file provides guidelines for AI agents working on this codebase.
 
 ## Project Overview
 
-GoWorkout is a full-stack web application for tracking workouts.
+TaskNest is a distraction-free task manager with tasks, deadlines, priorities, projects, labels, a daily overview, list and Kanban views, and simple recurring tasks.
 
 - **Backend**: Go with Chi router
 - **Frontend**: Svelte 5 + Tailwind CSS (SvelteKit)
@@ -180,22 +180,20 @@ npm run lint
 
 **Example: Remote Query, Form and Page Load**
 ```typescript
-// src/lib/workouts.remote.ts
+// src/lib/tasks.remote.ts
 import { invalid } from '@sveltejs/kit';
 import { form, query } from '$app/server';
 import { apiFetch } from '#lib/server/api';
 import { requireToken } from '#lib/server/auth';
 
-export const getWorkouts = query(
-  'unchecked',
-  async ({ limit, offset = 0 }: { limit: number; offset?: number }) => {
-    // call the API with requireToken()
-  }
-);
+export const getTasks = query(async (): Promise<Task[]> => {
+  // call the API with requireToken()
+});
 
-export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async (data, issue) => {
+export const addTask = form<TaskFormInput, { ok: true }>('unchecked', async (data, issue) => {
   // validate, throw invalid(issue.title('…')) for field errors
   // refresh the affected query inside the handler
+  await getTasks().refresh();
   return { ok: true };
 });
 ```
@@ -203,12 +201,10 @@ export const addWorkout = form<AddWorkoutInput, { ok: true }>('unchecked', async
 ```typescript
 // +page.ts
 import type { PageLoad } from './$types';
-import { getWorkouts } from '#lib/workouts.remote';
+import { getTasks } from '#lib/tasks.remote';
 
-export const load: PageLoad = async ({ url }) => {
-  const limit = Number(url.searchParams.get('limit')) || 20;
-  const offset = Number(url.searchParams.get('offset')) || 0;
-  return { workouts: await getWorkouts({ limit, offset }) };
+export const load: PageLoad = async () => {
+  return { tasks: await getTasks() };
 };
 ```
 

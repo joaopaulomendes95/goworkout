@@ -1,5 +1,4 @@
 import { getRequestEvent } from '$app/server';
-import { clampWorkoutLimit, clampWorkoutOffset } from '#lib/workout-limits';
 
 /**
  * The current session token. Remote functions read it here instead of receiving it as an
@@ -15,14 +14,4 @@ export function requireToken(): string {
 	}
 
 	return value;
-}
-
-/** The `?limit=` of the current request, clamped to what a page can render. */
-export function pageLimit(): number {
-	return clampWorkoutLimit(getRequestEvent().url.searchParams.get('limit'));
-}
-
-/** The `?offset=` of the current request. */
-export function pageOffset(): number {
-	return clampWorkoutOffset(getRequestEvent().url.searchParams.get('offset'));
 }

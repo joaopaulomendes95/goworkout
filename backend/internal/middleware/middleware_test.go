@@ -36,7 +36,7 @@ func TestRequireUser(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			req := SetUser(httptest.NewRequest(http.MethodGet, "/workouts", nil), tc.user)
+			req := SetUser(httptest.NewRequest(http.MethodGet, "/tasks", nil), tc.user)
 			rec := httptest.NewRecorder()
 			handler(rec, req)
 
@@ -74,7 +74,7 @@ func TestAuthenticate(t *testing.T) {
 			})
 			handler := um.Authenticate(next)
 
-			req := httptest.NewRequest(http.MethodGet, "/workouts", nil)
+			req := httptest.NewRequest(http.MethodGet, "/tasks", nil)
 			if tc.header != "" {
 				req.Header.Set("Authorization", tc.header)
 			}

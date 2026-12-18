@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -11,9 +12,9 @@ import (
 	"github.com/joaopaulomendes95/goworkout/migrations"
 )
 
-// TestWorkoutOwnership needs a real Postgres. Run it with
+// TestTaskNestOwnership needs a real Postgres. Run it with
 // `make itest` (GOWORKOUT_TEST_DB=1) after `make dev`.
-func TestWorkoutOwnership(t *testing.T) {
+func TestTaskNestOwnership(t *testing.T) {
 	if os.Getenv("GOWORKOUT_TEST_DB") == "" {
 		t.Skip("set GOWORKOUT_TEST_DB=1 and start the database to run")
 	}
@@ -27,7 +28,9 @@ func TestWorkoutOwnership(t *testing.T) {
 	}
 
 	users := NewPostgresUserStore(db)
-	workouts := NewPostgresWorkoutStore(db)
+	projects := NewPostgresProjectStore(db)
+	labels := NewPostgresLabelStore(db)
+	tasks := NewPostgresTaskStore(db)
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	newUser := func(name string) *User {
@@ -44,78 +47,85 @@ func TestWorkoutOwnership(t *testing.T) {
 
 	owner := newUser("owner")
 	other := newUser("other")
-
-	reps := 10
-	created, err := workouts.CreateWorkout(&Workout{
-		UserID:          owner.ID,
-		Title:           "legs",
-		Description:     "squat day",
-		DurationMinutes: 60,
-		CaloriesBurned:  300,
-		Entries: []WorkoutEntry{
-			{ExerciseName: "Squat", Sets: 3, Reps: &reps, OrderIndex: 1},
-		},
+	project := &Project{UserID: owner.ID, Name: "Home", Color: "#6366F1"}
+	if err := projects.CreateProject(project); err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	label := &Label{UserID: owner.ID, Name: "Errands", Color: "#10B981"}
+	if err := labels.CreateLabel(label); err != nil {
+		t.Fatalf("create label: %v", err)
+	}
+	due := "2030-02-01"
+	created, err := tasks.CreateTask(&Task{
+		UserID:     owner.ID,
+		ProjectID:  &project.ID,
+		Title:      "Pay rent",
+		Priority:   "high",
+		DueDate:    &due,
+		Recurrence: "monthly",
+		LabelIDs:   []int{label.ID},
+		Status:     "todo",
 	})
 	if err != nil {
-		t.Fatalf("create workout: %v", err)
+		t.Fatalf("create task: %v", err)
 	}
 
-	// Another user must not read the workout.
-	got, err := workouts.GetWorkoutByID(created.ID, other.ID)
+	// Another user must not read or change the task, project or label.
+	if got, err := tasks.GetTaskByID(created.ID, other.ID); err != nil || got != nil {
+		t.Fatalf("other user read task: %+v, %v", got, err)
+	}
+	stolen := *created
+	stolen.UserID = other.ID
+	stolen.ProjectID = nil
+	stolen.Title = "stolen"
+	if err := tasks.UpdateTask(&stolen); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("other user update returned %v, want sql.ErrNoRows", err)
+	}
+	if err := tasks.DeleteTask(created.ID, other.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("other user delete returned %v, want sql.ErrNoRows", err)
+	}
+	if err := projects.DeleteProject(project.ID, other.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("other user deleted project: %v", err)
+	}
+	if err := labels.DeleteLabel(label.ID, other.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("other user deleted label: %v", err)
+	}
+
+	// The owner reads the task with its project and labels.
+	got, err := tasks.GetTaskByID(created.ID, owner.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != nil {
-		t.Fatal("workout is readable by another user")
+	if got == nil || got.Title != "Pay rent" || got.ProjectID == nil || *got.ProjectID != project.ID || len(got.LabelIDs) != 1 || got.LabelIDs[0] != label.ID {
+		t.Fatalf("owner task came back as %+v", got)
 	}
 
-	// The owner reads it with its entries and calories.
-	got, err = workouts.GetWorkoutByID(created.ID, owner.ID)
+	// A second task and a page of one: the newest due date wins.
+	second := &Task{UserID: owner.ID, Title: "Call bank", Priority: "low", Recurrence: "none", Status: "todo"}
+	if _, err := tasks.CreateTask(second); err != nil {
+		t.Fatalf("create second task: %v", err)
+	}
+	page, err := tasks.GetTasksForUser(owner.ID, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got == nil {
-		t.Fatal("owner cannot read own workout")
-	}
-	if got.CaloriesBurned != 300 {
-		t.Fatalf("calories came back as %d, want 300", got.CaloriesBurned)
-	}
-	if len(got.Entries) != 1 || got.Entries[0].ExerciseName != "Squat" {
-		t.Fatalf("entries came back as %+v", got.Entries)
-	}
-
-	// The list has one workout with its entry.
-	list, err := workouts.GetWorkoutsForUser(owner.ID, 20, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(list) != 1 || len(list[0].Entries) != 1 {
-		t.Fatalf("list came back as %+v", list)
-	}
-
-	// A second workout, then a page of one: the newest wins and keeps its entry.
-	second, err := workouts.CreateWorkout(&Workout{
-		UserID:          owner.ID,
-		Title:           "push",
-		DurationMinutes: 30,
-		Entries:         []WorkoutEntry{{ExerciseName: "Bench", Sets: 3, Reps: &reps, OrderIndex: 1}},
-	})
-	if err != nil {
-		t.Fatalf("create second workout: %v", err)
-	}
-	page, err := workouts.GetWorkoutsForUser(owner.ID, 1, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page) != 1 || page[0].ID != second.ID || len(page[0].Entries) != 1 {
+	if len(page) != 1 || page[0].ID != created.ID {
 		t.Fatalf("page came back as %+v", page)
 	}
-	older, err := workouts.GetWorkoutsForUser(owner.ID, 1, 1)
+
+	// Completing the recurring task advances its due date instead of marking it done.
+	updated, err := tasks.SetTaskStatus(created.ID, owner.ID, "done")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(older) != 1 || older[0].ID != created.ID {
-		t.Fatalf("offset page came back as %+v, want workout %d", older, created.ID)
+	if updated == nil || updated.Status != "todo" || updated.DueDate == nil || *updated.DueDate != "2030-03-01" {
+		t.Fatalf("recurring task after complete: %+v", updated)
+	}
+	if _, err := tasks.SetTaskStatus(second.ID, owner.ID, "done"); err != nil {
+		t.Fatal(err)
+	}
+	if done, err := tasks.GetTaskByID(second.ID, owner.ID); err != nil || done == nil || done.Status != "done" || done.CompletedAt == nil {
+		t.Fatalf("completed task: %+v, %v", done, err)
 	}
 
 	// Updating a user writes the new values and bumps updated_at.
@@ -131,13 +141,15 @@ func TestWorkoutOwnership(t *testing.T) {
 		t.Fatalf("user did not keep the update: %+v", reloaded)
 	}
 
-	// Another user must not delete the workout.
-	if err := workouts.DeleteWorkout(created.ID, other.ID); err != sql.ErrNoRows {
-		t.Fatalf("delete by another user returned %v, want sql.ErrNoRows", err)
+	// Deleting the project leaves the task in place with no project.
+	if err := projects.DeleteProject(project.ID, owner.ID); err != nil {
+		t.Fatal(err)
 	}
-
-	// The owner can.
-	if err := workouts.DeleteWorkout(created.ID, owner.ID); err != nil {
-		t.Fatalf("owner could not delete workout: %v", err)
+	after, err := tasks.GetTaskByID(created.ID, owner.ID)
+	if err != nil || after == nil || after.ProjectID != nil {
+		t.Fatalf("task after project delete: %+v, %v", after, err)
+	}
+	if err := tasks.DeleteTask(created.ID, owner.ID); err != nil {
+		t.Fatalf("owner delete: %v", err)
 	}
 }

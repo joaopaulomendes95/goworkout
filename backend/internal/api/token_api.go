@@ -4,18 +4,26 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/go-chi/httprate"
 	"github.com/joaopaulomendes95/goworkout/internal/middleware"
 	"github.com/joaopaulomendes95/goworkout/internal/store"
 	"github.com/joaopaulomendes95/goworkout/internal/tokens"
 	"github.com/joaopaulomendes95/goworkout/internal/utils"
+	"golang.org/x/crypto/bcrypt"
 )
 
+// Compare against this for unknown usernames so they take roughly the same time as a
+// wrong password for a real account.
+var dummyPasswordHash = []byte("$2a$12$IQYREMD5N9nqMhaXi8PsoOfHAhzosQF41qf6FnJZeFeY09RCiMsie")
+
 type TokenAPI struct {
-	tokenStore store.TokenStore
-	userStore  store.UserStore
-	logger     *log.Logger
+	tokenStore   store.TokenStore
+	userStore    store.UserStore
+	logger       *log.Logger
+	loginLimiter *httprate.RateLimiter
 }
 
 type createTokenRequest struct {
@@ -25,9 +33,10 @@ type createTokenRequest struct {
 
 func NewTokenAPI(tokenStore store.TokenStore, userStore store.UserStore, logger *log.Logger) *TokenAPI {
 	return &TokenAPI{
-		tokenStore: tokenStore,
-		userStore:  userStore,
-		logger:     logger,
+		tokenStore:   tokenStore,
+		userStore:    userStore,
+		logger:       logger,
+		loginLimiter: httprate.NewRateLimiter(20, time.Minute),
 	}
 }
 
@@ -40,6 +49,11 @@ func (h *TokenAPI) HandleCreateToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.loginLimiter.OnLimit(w, r, strings.ToLower(strings.TrimSpace(req.Username))) {
+		utils.WriteJSON(w, http.StatusTooManyRequests, utils.Envelope{"error": "too many login attempts; try again in a minute"})
+		return
+	}
+
 	// lets get the user
 	user, err := h.userStore.GetUserByUsername(req.Username)
 	if err != nil {
@@ -48,9 +62,10 @@ func (h *TokenAPI) HandleCreateToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// An unknown username and a wrong password get the same answer, so the endpoint
-	// cannot be used to find out which usernames exist.
+	// An unknown username and a wrong password get the same answer and take similar time,
+	// so the endpoint cannot be used to find out which usernames exist.
 	if user == nil {
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(req.Password))
 		utils.WriteJSON(w, http.StatusUnauthorized, utils.Envelope{"error": "invalid credentials"})
 		return
 	}

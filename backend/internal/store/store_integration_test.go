@@ -12,7 +12,7 @@ import (
 )
 
 // TestWorkoutOwnership needs a real Postgres. Run it with
-// `make itest` (GOWORKOUT_TEST_DB=1) after `make docker-run`.
+// `make itest` (GOWORKOUT_TEST_DB=1) after `make dev`.
 func TestWorkoutOwnership(t *testing.T) {
 	if os.Getenv("GOWORKOUT_TEST_DB") == "" {
 		t.Skip("set GOWORKOUT_TEST_DB=1 and start the database to run")
@@ -85,7 +85,7 @@ func TestWorkoutOwnership(t *testing.T) {
 	}
 
 	// The list has one workout with its entry.
-	list, err := workouts.GetWorkoutsForUser(owner.ID, 20)
+	list, err := workouts.GetWorkoutsForUser(owner.ID, 20, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,12 +103,19 @@ func TestWorkoutOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create second workout: %v", err)
 	}
-	page, err := workouts.GetWorkoutsForUser(owner.ID, 1)
+	page, err := workouts.GetWorkoutsForUser(owner.ID, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(page) != 1 || page[0].ID != second.ID || len(page[0].Entries) != 1 {
 		t.Fatalf("page came back as %+v", page)
+	}
+	older, err := workouts.GetWorkoutsForUser(owner.ID, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(older) != 1 || older[0].ID != created.ID {
+		t.Fatalf("offset page came back as %+v, want workout %d", older, created.ID)
 	}
 
 	// Updating a user writes the new values and bumps updated_at.

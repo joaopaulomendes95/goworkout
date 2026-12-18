@@ -39,7 +39,7 @@ type WorkoutStore interface {
 	GetWorkoutByID(id, userID int) (*Workout, error)
 	UpdateWorkout(*Workout) error
 	DeleteWorkout(id, userID int) error
-	GetWorkoutsForUser(userID, limit int) ([]Workout, error)
+	GetWorkoutsForUser(userID, limit, offset int) ([]Workout, error)
 }
 
 func (s *PostgresWorkoutStore) CreateWorkout(workout *Workout) (*Workout, error) {
@@ -235,7 +235,7 @@ func (pg *PostgresWorkoutStore) DeleteWorkout(id, userID int) error {
 // GetWorkoutsForUser returns the user's newest `limit` workouts with their entries.
 // One query: the subquery picks the page, the join brings its entries, so the read is
 // consistent and does not open one query per workout.
-func (pg *PostgresWorkoutStore) GetWorkoutsForUser(userID, limit int) ([]Workout, error) {
+func (pg *PostgresWorkoutStore) GetWorkoutsForUser(userID, limit, offset int) ([]Workout, error) {
 	query := `
 	SELECT w.id, w.user_id, w.title, w.description, w.duration_minutes, w.calories_burned,
 	       e.id, e.exercise_name, e.sets, e.reps, e.duration_seconds, e.weight, e.notes, e.order_index
@@ -244,13 +244,13 @@ func (pg *PostgresWorkoutStore) GetWorkoutsForUser(userID, limit int) ([]Workout
 		FROM workouts
 		WHERE user_id = $1
 		ORDER BY id DESC
-		LIMIT $2
+		LIMIT $2 OFFSET $3
 	) w
 	LEFT JOIN workout_entries e ON e.workout_id = w.id
 	ORDER BY w.id DESC, e.order_index
 	`
 
-	rows, err := pg.db.Query(query, userID, limit)
+	rows, err := pg.db.Query(query, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

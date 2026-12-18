@@ -7,7 +7,9 @@
 	import { login } from '#lib/session.remote';
 
 	const justRegistered = $derived(page.url.searchParams.get('registered') === 'true');
-	const issues = $derived(login.fields.allIssues() ?? []);
+	const formIssues = $derived(
+		(login.fields.allIssues() ?? []).filter((issue) => issue.path.length === 0)
+	);
 </script>
 
 <svelte:head>
@@ -27,7 +29,7 @@
 		</Notice>
 	{/if}
 
-	{#each issues as issue (issue.path.join('.'))}
+	{#each formIssues as issue, i (i)}
 		<Notice kind="error">
 			<strong class="font-bold">Login Failed:</strong>
 			<span class="block sm:inline"> {issue.message}</span>
@@ -57,6 +59,7 @@
 			id="password"
 			label="Password"
 			hint="At least 8 characters."
+			error={login.fields.password.issues()?.[0]?.message}
 			fieldProps={login.fields.password.as('password')}
 		/>
 

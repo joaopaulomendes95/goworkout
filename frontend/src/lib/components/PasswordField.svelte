@@ -5,11 +5,13 @@
 		id,
 		label,
 		hint,
+		error,
 		fieldProps
 	}: {
 		id: string;
 		label: string;
-		hint?: string;
+		hint?: string | undefined;
+		error?: string | undefined;
 		/** Props from a remote form field's `.as('password')`. */
 		fieldProps: Record<string, unknown>;
 	} = $props();
@@ -17,13 +19,16 @@
 	let visible = $state(false);
 </script>
 
-<Field {label} for={id} {hint}>
+<Field {label} for={id} {hint} {error}>
 	<div class="relative">
 		<input
 			{...fieldProps}
 			{id}
 			type={visible ? 'text' : 'password'}
-			aria-describedby={hint ? `${id}-hint` : undefined}
+			maxlength="72"
+			aria-describedby={[hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+				.filter(Boolean)
+				.join(' ') || undefined}
 			class="field-input pr-16"
 			placeholder="••••••••"
 		/>

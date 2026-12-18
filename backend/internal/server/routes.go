@@ -53,9 +53,11 @@ func (s *Server) RegisterRoutes() http.Handler {
 	})
 
 	r.Get("/health", s.healthHandler)
-	// Registering and logging in both hash a password with bcrypt, so both are capped per IP.
-	r.With(httprate.LimitByIP(5, time.Minute)).Post("/users", s.UserAPI.HandleRegisterUser)
-	r.With(httprate.LimitByIP(20, time.Minute)).Post("/tokens/authentication", s.TokenAPI.HandleCreateToken)
+	// Per-account limits live in the handlers (the frontend proxies requests from one server
+	// IP). These constant-key caps stop username-spraying from turning every request into
+	// bcrypt work; they are deliberately higher than the per-account limits.
+	r.With(httprate.LimitBy(20, time.Minute, httprate.Key("*"))).Post("/users", s.UserAPI.HandleRegisterUser)
+	r.With(httprate.LimitBy(60, time.Minute, httprate.Key("*"))).Post("/tokens/authentication", s.TokenAPI.HandleCreateToken)
 
 	return r
 }

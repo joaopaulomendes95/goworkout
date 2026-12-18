@@ -53,7 +53,7 @@ func (um *UserMiddleware) Authenticate(next http.Handler) http.Handler {
 		token := headerParts[1]
 		user, err := um.UserStore.GetUserToken(tokens.ScopeAuth, token)
 		if err != nil {
-			utils.WriteJSON(w, http.StatusUnauthorized, utils.Envelope{"error": "invalid token"})
+			utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
 			return
 		}
 

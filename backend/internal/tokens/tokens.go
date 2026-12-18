@@ -20,9 +20,7 @@ type Token struct {
 }
 
 func GenerateToken(userID int, ttl time.Duration, scope string) (*Token, error) {
-	// Generate a new token with the given user ID, TTL, and scope
-	// This is a placeholder implementation. In a real application,
-	// you would use a secure random generator to create the token.
+	// 32 random bytes, base32-encoded for the client and stored as a SHA-256 hash.
 	token := &Token{
 		UserID: userID,
 		Expiry: time.Now().Add(ttl),

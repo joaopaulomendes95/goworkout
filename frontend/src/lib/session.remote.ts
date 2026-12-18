@@ -1,12 +1,9 @@
 import { invalid, redirect } from '@sveltejs/kit';
+import { dev } from '$app/env';
+import { ORIGIN } from '$app/env/private';
 import { form, getRequestEvent } from '$app/server';
 import { apiFetch } from '#lib/server/api';
-
-// Only same-site paths are allowed, so a `redirectTo` cannot send the user to another site.
-function safeRedirectTo(value: string | undefined): string {
-	if (!value || !value.startsWith('/') || value.startsWith('//')) return '/workouts';
-	return value;
-}
+import { safeRedirectTo } from '#lib/server/redirect';
 
 export type LoginInput = {
 	username: string;
@@ -25,7 +22,7 @@ export const login = form<LoginInput, void>('unchecked', async (data) => {
 		body: JSON.stringify({ username, password })
 	});
 
-	// The rate limiter answers with plain text, so a failed parse must not throw.
+	// A rate-limit or error response may not carry JSON, so a failed parse must not throw.
 	const result = await response.json().catch(() => ({}) as { error?: string });
 
 	if (!response.ok || !result.auth_token?.token) {
@@ -39,7 +36,7 @@ export const login = form<LoginInput, void>('unchecked', async (data) => {
 	getRequestEvent().cookies.set('auth_token', result.auth_token.token, {
 		path: '/',
 		httpOnly: true,
-		secure: process.env.NODE_ENV === 'production',
+		secure: ORIGIN ? ORIGIN.startsWith('https://') : !dev,
 		sameSite: 'strict',
 		maxAge: 60 * 60 * 24 // the API's token lifetime
 	});
@@ -62,6 +59,13 @@ export const register = form<RegisterInput, void>('unchecked', async (data, issu
 	if (!username) throw invalid(issue.username('Username is required'));
 	if (!email) throw invalid(issue.email('Email is required'));
 	if (!password) throw invalid(issue.password('Password is required'));
+	const passwordBytes = new TextEncoder().encode(password).length;
+	if ([...password].length < 8) {
+		throw invalid(issue.password('Password must be at least 8 characters long'));
+	}
+	if (passwordBytes > 72) {
+		throw invalid(issue.password('Password must be at most 72 bytes long'));
+	}
 
 	const response = await apiFetch('/users', undefined, {
 		method: 'POST',

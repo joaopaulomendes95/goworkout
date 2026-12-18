@@ -7,6 +7,10 @@
 	let row = $state<HTMLDivElement | null>(null);
 	let menu = $state<HTMLUListElement | null>(null);
 	let wide = $state(false);
+	const supportsPopover =
+		typeof CSS !== 'undefined' &&
+		typeof CSS.supports === 'function' &&
+		CSS.supports('selector(:popover-open)');
 
 	// One navigation tree at every size. Collapsed, the list is a native popover opened by the
 	// button (that is also what works without JavaScript). Once the inline row fits, the
@@ -14,13 +18,13 @@
 	function measure() {
 		if (!row || !menu) return;
 
-		const wasOpen = menu.matches(':popover-open');
+		const wasOpen = supportsPopover && menu.matches(':popover-open');
 		menu.removeAttribute('popover');
 
 		const fits = row.scrollWidth <= row.clientWidth;
 		wide = fits;
 
-		if (!fits) {
+		if (!fits && supportsPopover) {
 			menu.setAttribute('popover', 'auto');
 			if (wasOpen) menu.showPopover();
 		}

@@ -4,14 +4,38 @@
 	import type { PageProps } from './$types';
 	import WorkoutCard from '#lib/components/WorkoutCard.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import { deleteWorkout } from '#lib/workouts.remote';
+	import { deleteWorkout, getWorkouts } from '#lib/workouts.remote';
+	import { MAX_WORKOUT_LIMIT } from '#lib/workout-limits';
 	import WorkoutForm from './WorkoutForm.svelte';
 
 	let { data }: PageProps = $props();
 	const workouts = $derived(data.workouts);
+	const nextPageHref = $derived(
+		workouts.offset === 0 && workouts.limit < MAX_WORKOUT_LIMIT
+			? resolve(`/(protected)/workouts?limit=${Math.min(workouts.limit + 20, MAX_WORKOUT_LIMIT)}`)
+			: resolve(
+					`/(protected)/workouts?limit=${workouts.limit}&offset=${workouts.offset + workouts.limit}`
+				)
+	);
+
+	async function retryWorkouts(reset: () => void) {
+		try {
+			await getWorkouts({ limit: data.workouts.limit, offset: data.workouts.offset }).refresh();
+		} catch {
+			// Keep the fallback visible if the retry itself fails.
+			return;
+		}
+		reset();
+	}
 
 	// Which workout the dialog is asking about, if any.
 	let pendingDelete = $state<{ id: number; title: string } | null>(null);
+	let confirmOpen = $state(false);
+
+	// Clear the pending target whenever the dialog closes, including Cancel and Esc.
+	$effect(() => {
+		if (!confirmOpen) pendingDelete = null;
+	});
 
 	// The button is a real submit button, so deleting works without JavaScript. With
 	// JavaScript the click is intercepted to confirm first; `requestSubmit()` does not fire
@@ -19,12 +43,15 @@
 	function askToDelete(event: MouseEvent, id: number, title: string) {
 		event.preventDefault();
 		pendingDelete = { id, title };
+		confirmOpen = true;
 	}
 
-	function confirmDelete(id: number) {
+	function confirmDelete() {
+		const id = pendingDelete?.id;
+		pendingDelete = null;
+		if (id === undefined) return;
 		const form = document.getElementById(`delete-workout-${id}`);
 		if (form instanceof HTMLFormElement) form.requestSubmit();
-		pendingDelete = null;
 	}
 </script>
 
@@ -47,7 +74,7 @@
 				</Notice>
 				<button
 					type="button"
-					onclick={reset}
+					onclick={() => retryWorkouts(reset)}
 					class="mt-2 min-h-12 rounded border border-red-400 px-3 text-sm text-red-300 hover:bg-red-900"
 				>
 					Try again
@@ -83,7 +110,7 @@
 
 		{#if workouts.hasMore}
 			<a
-				href={resolve(`/(protected)/workouts?limit=${workouts.limit + 20}`)}
+				href={nextPageHref}
 				class="mt-4 inline-flex min-h-12 items-center rounded border border-blue-400 px-3 text-sm text-blue-300 hover:bg-blue-900"
 			>
 				Load more
@@ -97,10 +124,6 @@
 	</section>
 </div>
 
-<ConfirmDialog
-	open={pendingDelete !== null}
-	title="Delete workout?"
-	onconfirm={() => pendingDelete && confirmDelete(pendingDelete.id)}
->
+<ConfirmDialog bind:open={confirmOpen} title="Delete workout?" onconfirm={confirmDelete}>
 	{pendingDelete ? `"${pendingDelete.title}" will be deleted. This cannot be undone.` : ''}
 </ConfirmDialog>

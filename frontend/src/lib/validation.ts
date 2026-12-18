@@ -14,8 +14,68 @@ let started = false;
 const handled = new WeakSet<HTMLElement>();
 /** Controls whose current error has already been announced. */
 const announced = new WeakSet<HTMLElement>();
+/** Error descriptions created for native validation messages, one per control. */
+const errorElements = new WeakMap<HTMLElement, HTMLElement>();
+
+type ValidatableControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+let errorSequence = 0;
 
 const CONTROL_SELECTOR = 'input, select, textarea';
+const supportsUserInvalid =
+	typeof CSS !== 'undefined' &&
+	typeof CSS.supports === 'function' &&
+	CSS.supports('selector(:user-invalid)');
+
+function isUserInvalid(control: Element): boolean {
+	return supportsUserInvalid && control.matches(':user-invalid');
+}
+
+function addDescribedBy(control: HTMLElement, id: string): void {
+	const tokens = (control.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+	if (!tokens.includes(id)) control.setAttribute('aria-describedby', [...tokens, id].join(' '));
+}
+
+function removeDescribedBy(control: HTMLElement, id: string): void {
+	const tokens = (control.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+	const next = tokens.filter((token) => token !== id);
+	if (next.length > 0) control.setAttribute('aria-describedby', next.join(' '));
+	else control.removeAttribute('aria-describedby');
+}
+
+/** Mirrors the browser's validation message into a described-by element while shown. */
+function syncError(control: ValidatableControl): void {
+	const message = control.validationMessage;
+	const existing = errorElements.get(control);
+
+	if (!message || !isUserInvalid(control)) {
+		if (existing) {
+			removeDescribedBy(control, existing.id);
+			existing.remove();
+			errorElements.delete(control);
+		}
+		return;
+	}
+
+	let error = existing;
+	if (!error) {
+		error = document.createElement('span');
+		error.id = `validation-error-${++errorSequence}`;
+		error.className = 'visually-hidden';
+		errorElements.set(control, error);
+	}
+
+	error.textContent = message;
+	if (!error.isConnected) control.insertAdjacentElement('afterend', error);
+	addDescribedBy(control, error.id);
+}
+
+/** Move focus to the first field marked invalid, e.g. after a remote form failure. */
+export function focusFirstInvalid(form: HTMLFormElement | null | undefined): void {
+	if (!form) return;
+	const control = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+	if (control && typeof control.focus === 'function') control.focus();
+}
 
 export function startValidation(): () => void {
 	if (started || typeof document === 'undefined') return () => {};
@@ -45,11 +105,12 @@ export function startValidation(): () => void {
 
 	const sync = (target: EventTarget | null, { speak }: { speak: boolean }): void => {
 		if (!(target instanceof HTMLElement) || !target.matches(CONTROL_SELECTOR)) return;
-		const control = target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+		const control = target as ValidatableControl;
 
-		if (control.matches(':user-invalid')) {
+		if (isUserInvalid(control)) {
 			control.setAttribute('aria-invalid', 'true');
 			handled.add(control);
+			syncError(control);
 
 			if (speak && !announced.has(control)) {
 				announced.add(control);
@@ -59,6 +120,7 @@ export function startValidation(): () => void {
 			control.setAttribute('aria-invalid', 'false');
 			handled.delete(control);
 			announced.delete(control);
+			syncError(control);
 			clearTimeout(timer);
 			announcer.textContent = '';
 		}

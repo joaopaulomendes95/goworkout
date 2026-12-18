@@ -2,10 +2,17 @@
 	import type { PageProps } from './$types';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import { focusIssuesOnChange } from '#lib/issue-focus.svelte.ts';
 	import { updateProfile } from '#lib/account.remote';
 
 	let { data }: PageProps = $props();
-	const issues = $derived(updateProfile.fields.allIssues() ?? []);
+	const allIssues = $derived(updateProfile.fields.allIssues() ?? []);
+	const formIssues = $derived(allIssues.filter((issue) => issue.path.length === 0));
+	let formEl = $state<HTMLFormElement | null>(null);
+	focusIssuesOnChange(
+		() => formEl,
+		() => allIssues
+	);
 
 	// Seed the form fields from the load. This runs during SSR as well as on the client, so the
 	// rendered inputs carry the values and a browser without JavaScript submits them. Reading
@@ -25,13 +32,11 @@
 <div class="mx-auto max-w-md space-y-4">
 	<h1 class="text-2xl font-semibold">Profile</h1>
 
-	{#each issues as issue (issue.path.join('.'))}
-		<Notice kind="error">
-			{issue.path.length > 0 ? `${issue.path.join('.')}: ` : ''}{issue.message}
-		</Notice>
+	{#each formIssues as issue, i (i)}
+		<Notice kind="error">{issue.message}</Notice>
 	{/each}
 
-	<form {...updateProfile} class="space-y-4 rounded-md bg-gray-800 p-4 shadow">
+	<form bind:this={formEl} {...updateProfile} class="space-y-4 rounded-md bg-gray-800 p-4 shadow">
 		<Field
 			label="Username"
 			for="username"
@@ -67,6 +72,7 @@
 		<Field label="Bio" for="bio" error={updateProfile.fields.bio.issues()?.[0]?.message}>
 			<textarea
 				{...updateProfile.fields.bio.as('text')}
+				value={updateProfile.fields.bio.value() ?? ''}
 				id="bio"
 				rows="3"
 				class="field-textarea"

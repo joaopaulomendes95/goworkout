@@ -1,5 +1,5 @@
 import { invalid } from '@sveltejs/kit';
-import { form, query } from '$app/server';
+import { form, getRequestEvent, query } from '$app/server';
 import { apiFetch } from '#lib/server/api';
 import { requireToken } from '#lib/server/auth';
 import type { BackendUser } from '#lib/types';
@@ -10,8 +10,11 @@ export type UpdateProfileInput = {
 	bio: string;
 };
 
-/** The signed-in user, fresh from the API. */
+/** The signed-in user; reuse the session user the hook already loaded when possible. */
 export const getProfile = query(async (): Promise<BackendUser> => {
+	const locals = getRequestEvent().locals;
+	if (locals.user) return locals.user;
+
 	const response = await apiFetch('/users/me', requireToken());
 	const data = await response.json().catch(() => ({}));
 
@@ -39,12 +42,14 @@ export const updateProfile = form<UpdateProfileInput, { ok: true }>(
 		if (!response.ok) {
 			const body = await response.json().catch(() => ({}));
 			const message = body.error ?? 'Could not save your profile';
-			// The API answers 409 for a taken name or email; point at the right field.
-			if (response.status === 409) throw invalid(issue.username(message), issue.email(message));
+			// The API does not say which field conflicted; show one form-level error.
 			throw invalid(message);
 		}
 
-		// The header shows the username, and the form shows the saved values.
+		const body = await response.json().catch(() => ({}));
+		if (body.user) getRequestEvent().locals.user = body.user as BackendUser;
+
+		// Refresh the profile query so the rendered values use the saved row.
 		await getProfile().refresh();
 
 		return { ok: true };

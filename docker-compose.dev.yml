@@ -18,6 +18,7 @@ services:
       GOWORKOUT_DB_USERNAME: ${GOWORKOUT_DB_USERNAME}
       GOWORKOUT_DB_PASSWORD: ${GOWORKOUT_DB_PASSWORD}
       GOWORKOUT_DB_SCHEMA: ${GOWORKOUT_DB_SCHEMA}
+      GOWORKOUT_DB_SSLMODE: ${GOWORKOUT_DB_SSLMODE:-disable}
     depends_on:
       psql_goworkout:
         condition: service_healthy

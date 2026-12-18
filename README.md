@@ -118,6 +118,7 @@ docker run -p 8080:8080 \
   -e GOWORKOUT_DB_USERNAME=goworkout \
   -e GOWORKOUT_DB_PASSWORD=secret \
   -e GOWORKOUT_DB_SCHEMA=public \
+  -e GOWORKOUT_DB_SSLMODE=require \
   -e ALLOWED_ORIGIN=https://app.example.com \
   goworkout-api
 ```
@@ -147,7 +148,7 @@ cp .env.example .env
 docker compose -f docker-compose.prod.yml up --build
 ```
 
-Frontend on <http://localhost:3000>, API on <http://localhost:8080>.
+Frontend on <http://localhost:3000>. The API is only reachable inside the compose network; the database is not published to the host. Replace the example `GOWORKOUT_DB_PASSWORD` before running this outside localhost.
 
 ---
 
@@ -158,7 +159,7 @@ Frontend on <http://localhost:3000>, API on <http://localhost:8080>.
 | `make dev` | Database + API + frontend, all hot reloading |
 | `make dev-down` | Stop those containers |
 | `make watch` | API only, rebuilt by air, for the no-Docker loop |
-| `make check` | gofmt, vet, Go tests, frontend tests, types and lint |
+| `make check` | gofmt, vet, Go tests, frontend tests, types, lint and build |
 | `make test` | Unit tests |
 | `make itest` | Integration test against PostgreSQL |
 | `make build` | Compile the API binary to `backend/main` |

@@ -1,7 +1,9 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -36,7 +38,7 @@ func (f fakeWorkoutStore) GetWorkoutByID(id, userID int) (*store.Workout, error)
 
 func (f fakeWorkoutStore) UpdateWorkout(*store.Workout) error { return f.err }
 func (f fakeWorkoutStore) DeleteWorkout(id, userID int) error { return f.err }
-func (f fakeWorkoutStore) GetWorkoutsForUser(int, int) ([]store.Workout, error) {
+func (f fakeWorkoutStore) GetWorkoutsForUser(int, int, int) ([]store.Workout, error) {
 	return nil, f.err
 }
 
@@ -94,6 +96,26 @@ func TestGetWorkoutByIDOnlyReturnsTheOwnersWorkout(t *testing.T) {
 	}
 }
 
+func TestWorkoutOffset(t *testing.T) {
+	tests := []struct {
+		query string
+		want  int
+	}{
+		{"", 0},
+		{"?offset=20", 20},
+		{"?offset=0", 0},
+		{"?offset=-3", 0},
+		{"?offset=abc", 0},
+	}
+
+	for _, tc := range tests {
+		req := httptest.NewRequest(http.MethodGet, "/workouts"+tc.query, nil)
+		if got := workoutOffset(req); got != tc.want {
+			t.Errorf("%q: got %d, want %d", tc.query, got, tc.want)
+		}
+	}
+}
+
 func TestWorkoutLimit(t *testing.T) {
 	tests := []struct {
 		query string
@@ -127,7 +149,11 @@ func TestValidateWorkout(t *testing.T) {
 	}{
 		{"valid", store.Workout{Title: "legs", DurationMinutes: 60, CaloriesBurned: 300, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 3, Reps: &reps}}}, false},
 		{"empty title", store.Workout{Title: "   "}, true},
+		{"no entries", store.Workout{Title: "legs", DurationMinutes: 60}, true},
+		{"duration overflow", store.Workout{Title: "legs", DurationMinutes: 2_147_483_648, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 1, Reps: &reps}}}, true},
 		{"long title", store.Workout{Title: strings.Repeat("a", 256)}, true},
+		{"multibyte title counts characters", store.Workout{Title: strings.Repeat("é", 255), DurationMinutes: 1, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 1, Reps: &reps}}}, false},
+		{"long multibyte title", store.Workout{Title: strings.Repeat("é", 256), DurationMinutes: 1, Entries: []store.WorkoutEntry{{ExerciseName: "Squat", Sets: 1, Reps: &reps}}}, true},
 		{"negative duration", store.Workout{Title: "legs", DurationMinutes: -1}, true},
 		{"negative calories", store.Workout{Title: "legs", CaloriesBurned: -1}, true},
 		{"no sets", store.Workout{Title: "legs", Entries: []store.WorkoutEntry{{ExerciseName: "Squat"}}}, true},
@@ -145,5 +171,74 @@ func TestValidateWorkout(t *testing.T) {
 				t.Fatalf("got error %v, want error %v", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestCreateWorkoutRequiresEntries(t *testing.T) {
+	h := NewWorkoutAPI(fakeWorkoutStore{}, log.New(io.Discard, "", 0))
+	req := httptest.NewRequest(http.MethodPost, "/workouts", strings.NewReader(`{"title":"run","duration_minutes":10,"calories_burned":50}`))
+	req = middleware.SetUser(req, &store.User{ID: 1})
+	rec := httptest.NewRecorder()
+	h.HandleCreateWorkout(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("got status %d, want 400 (body %s)", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDeleteWorkoutByID(t *testing.T) {
+	tests := []struct {
+		name       string
+		storeErr   error
+		wantStatus int
+	}{
+		{"deleted", nil, http.StatusNoContent},
+		{"not found", sql.ErrNoRows, http.StatusNotFound},
+		{"server error", errors.New("db down"), http.StatusInternalServerError},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewWorkoutAPI(fakeWorkoutStore{err: tc.storeErr}, log.New(io.Discard, "", 0))
+			router := chi.NewRouter()
+			router.Delete("/workouts/{id}", h.HandleDeleteWorkoutByID)
+			req := httptest.NewRequest(http.MethodDelete, "/workouts/1", nil)
+			req = middleware.SetUser(req, &store.User{ID: 1})
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("got status %d, want %d", rec.Code, tc.wantStatus)
+			}
+		})
+	}
+}
+
+func TestUpdateWorkoutByID(t *testing.T) {
+	reps := 10
+	existing := &store.Workout{
+		ID:              1,
+		UserID:          1,
+		Title:           "legs",
+		DurationMinutes: 30,
+		Entries: []store.WorkoutEntry{
+			{ExerciseName: "Squat", Sets: 3, Reps: &reps, OrderIndex: 1},
+		},
+	}
+	h := NewWorkoutAPI(fakeWorkoutStore{workout: existing}, log.New(io.Discard, "", 0))
+	router := chi.NewRouter()
+	router.Put("/workouts/{id}", h.HandleUpdateWorkoutByID)
+
+	body := `{"title":"push","entries":[{"exercise_name":"Bench","sets":2,"reps":5,"order_index":1}]}`
+	req := httptest.NewRequest(http.MethodPut, "/workouts/1", strings.NewReader(body))
+	req = middleware.SetUser(req, &store.User{ID: 1})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got status %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	if existing.Title != "push" || len(existing.Entries) != 1 || existing.Entries[0].ExerciseName != "Bench" {
+		t.Fatalf("workout was not updated: %+v", existing)
 	}
 }

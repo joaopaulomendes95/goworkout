@@ -6,8 +6,11 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strings"
+	"time"
 	"unicode/utf8"
 
+	"github.com/go-chi/httprate"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/joaopaulomendes95/goworkout/internal/middleware"
 	"github.com/joaopaulomendes95/goworkout/internal/store"
@@ -30,14 +33,16 @@ type updateUserRequest struct {
 }
 
 type UserAPI struct {
-	userStore store.UserStore
-	logger    *log.Logger
+	userStore       store.UserStore
+	logger          *log.Logger
+	registerLimiter *httprate.RateLimiter
 }
 
 func NewUserAPI(userStore store.UserStore, logger *log.Logger) *UserAPI {
 	return &UserAPI{
-		userStore: userStore,
-		logger:    logger,
+		userStore:       userStore,
+		logger:          logger,
+		registerLimiter: httprate.NewRateLimiter(5, time.Minute),
 	}
 }
 
@@ -86,8 +91,11 @@ func (h *UserAPI) ValidateRegisterRequest(req *registerUserRequest) error {
 	if req.Password == "" {
 		return errors.New("password is required")
 	}
-	if len(req.Password) < 8 {
+	if utf8.RuneCountInString(req.Password) < 8 {
 		return errors.New("password must be at least 8 characters long")
+	}
+	if len(req.Password) > 72 {
+		return errors.New("password must be at most 72 bytes long")
 	}
 	return nil
 }
@@ -99,6 +107,12 @@ func (h *UserAPI) HandleRegisterUser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Printf("ERROR: decoding register request: %v", err)
 		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "invalid request payload"})
+		return
+	}
+
+	key := strings.ToLower(strings.TrimSpace(req.Username)) + "|" + strings.ToLower(strings.TrimSpace(req.Email))
+	if h.registerLimiter.OnLimit(w, r, key) {
+		utils.WriteJSON(w, http.StatusTooManyRequests, utils.Envelope{"error": "too many registration attempts; try again in a minute"})
 		return
 	}
 

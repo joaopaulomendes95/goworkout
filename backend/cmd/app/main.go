@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/joaopaulomendes95/goworkout/internal/database"
 	"github.com/joaopaulomendes95/goworkout/internal/server"
 )
 
@@ -52,7 +53,10 @@ func main() {
 		panic(fmt.Sprintf("http server error: %s", err))
 	}
 
-	// Wait for the graceful shutdown to complete
+	// Wait for the graceful shutdown to complete, then close the database pool.
 	<-done
+	if err := database.New().Close(); err != nil {
+		log.Printf("Error closing database: %v", err)
+	}
 	log.Println("Graceful shutdown complete.")
 }

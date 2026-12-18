@@ -15,8 +15,25 @@
 		children: Snippet;
 	} = $props();
 
-	// A control that sets a hint also sets aria-describedby="{id}-hint" on itself.
 	const hintId = $derived(`${id}-hint`);
+	const errorId = $derived(`${id}-error`);
+
+	// Wire the rendered hint and error into the control's `aria-describedby`, preserving any
+	// other described-by ids (for example the native validation message). The control comes
+	// from the children snippet, so it is found by its id after mount.
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		const control = document.getElementById(id);
+		if (!control) return;
+
+		const tokens = (control.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+		const next = tokens.filter((token) => token !== hintId && token !== errorId);
+		if (hint) next.push(hintId);
+		if (error) next.push(errorId);
+
+		if (next.length > 0) control.setAttribute('aria-describedby', next.join(' '));
+		else control.removeAttribute('aria-describedby');
+	});
 </script>
 
 <div>
@@ -28,6 +45,6 @@
 		<p id={hintId} class="mt-1 text-xs text-gray-400">{hint}</p>
 	{/if}
 	{#if error}
-		<p class="mt-1 text-sm text-red-400">{error}</p>
+		<p id={errorId} class="mt-1 text-sm text-red-400">{error}</p>
 	{/if}
 </div>

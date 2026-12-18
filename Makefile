@@ -10,10 +10,10 @@ build:
 dev:
 	@test -f .env || { echo "Missing .env. Run: cp .env.example .env"; exit 1; }
 	@if docker compose version >/dev/null 2>&1; then \
-		docker compose -f docker-compose.dev.yml up; \
+		docker compose -f docker-compose.dev.yml up --build; \
 	else \
 		echo "Falling back to Docker Compose V1"; \
-		docker-compose -f docker-compose.dev.yml up; \
+		docker-compose -f docker-compose.dev.yml up --build; \
 	fi
 
 # Stop the containers.

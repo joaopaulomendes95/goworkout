@@ -8,6 +8,7 @@
 	import Badge from './Badge.svelte';
 	import Card from './Card.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
+	import Notice from './Notice.svelte';
 	import TaskEditForm from './TaskEditForm.svelte';
 	import { buttonVariants } from './ui/button';
 
@@ -27,6 +28,9 @@
 	const project = $derived(projects.find((item) => item.id === task.project_id) ?? null);
 	const taskLabels = $derived(labels.filter((label) => task.label_ids.includes(label.id)));
 	const overdue = $derived(task.status !== 'done' && isOverdue(task.due_date, today));
+	const statusIssues = $derived(
+		statusForms.flatMap((option) => option.form.fields.allIssues() ?? [])
+	);
 
 	const priorityVariant = {
 		low: 'default',
@@ -154,6 +158,14 @@
 			</div>
 		</details>
 	</div>
+
+	{#if statusIssues.length > 0}
+		<div class="mt-3 space-y-2">
+			{#each statusIssues as issue, i (i)}
+				<Notice kind="error">{issue.message}</Notice>
+			{/each}
+		</div>
+	{/if}
 </Card>
 
 <ConfirmDialog bind:open={confirmOpen} title="Delete task?" onconfirm={confirmDelete}>

@@ -344,7 +344,13 @@ func (s *PostgresTaskStore) UpdateTask(task *Task) error {
 	result, err := tx.Exec(
 		`UPDATE tasks
 		 SET title = $1, description = $2, priority = $3, due_date = $4,
-		     recurrence = $5, recurrence_day = $6, project_id = $7, updated_at = CURRENT_TIMESTAMP
+		     recurrence = $5,
+		     recurrence_day = CASE
+		       WHEN recurrence = 'monthly' AND $5::varchar = 'monthly' AND due_date IS NOT DISTINCT FROM $4::date
+		       THEN recurrence_day
+		       ELSE $6
+		     END,
+		     project_id = $7, updated_at = CURRENT_TIMESTAMP
 		 WHERE id = $8 AND user_id = $9`,
 		task.Title,
 		task.Description,

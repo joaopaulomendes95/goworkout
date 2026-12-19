@@ -110,7 +110,9 @@ JavaScript. Set `API_URL` (frontend) to the API's public URL and `ALLOWED_ORIGIN
 (backend) to the frontend's public URL. The API accepts the browser address from the frontend
 only when the request comes from a trusted proxy range (loopback and private networks by
 default); set `TRUSTED_PROXY_CIDRS` to the frontend's egress range when it is not private so
-login rate limits follow each browser.
+login rate limits follow each browser. When the frontend itself runs behind a reverse proxy,
+set adapter-node's `ADDRESS_HEADER` (for example `X-Forwarded-For`) and `XFF_DEPTH` so its
+`getClientAddress()` returns each browser's address instead of the proxy's.
 
 ### Backend alone
 

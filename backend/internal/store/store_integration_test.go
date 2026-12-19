@@ -179,6 +179,11 @@ func TestTaskNestOwnership(t *testing.T) {
 	if err != nil || afterJan == nil || afterJan.DueDate == nil || *afterJan.DueDate != "2030-02-28" {
 		t.Fatalf("month end after Jan: %+v, %v", afterJan, err)
 	}
+	editedMonthEnd := *afterJan
+	editedMonthEnd.Title = "Month end edited"
+	if err := tasks.UpdateTask(&editedMonthEnd); err != nil {
+		t.Fatalf("edit clamped month end task: %v", err)
+	}
 	afterFeb, err := tasks.SetTaskStatus(monthEnd.ID, owner.ID, "done", time.Date(2030, 2, 28, 0, 0, 0, 0, time.UTC), nil)
 	if err != nil || afterFeb == nil || afterFeb.DueDate == nil || *afterFeb.DueDate != "2030-03-31" {
 		t.Fatalf("month end after Feb: %+v, %v", afterFeb, err)

@@ -1,29 +1,44 @@
 <script lang="ts">
+	import { onMount, untrack } from 'svelte';
 	import { Inbox } from '@lucide/svelte';
 	import type { PageProps } from './$types';
 	import Card from '#lib/components/Card.svelte';
 	import TaskCard from '#lib/components/TaskCard.svelte';
 	import TaskCreateForm from '#lib/components/TaskCreateForm.svelte';
-	import { isDueToday, isOverdue, isUpcoming, todayISO } from '#lib/task-meta';
+	import { isDueToday, isOverdue, isUpcoming, localDateFromISO, todayISO } from '#lib/task-meta';
 
 	let { data }: PageProps = $props();
 	const tasks = $derived(data.tasks);
 	const projects = $derived(data.projects);
 	const labels = $derived(data.labels);
-	const today = todayISO();
+	const serverCompletedIds = new Set(data.serverCompletedToday);
+	let today = $state(untrack(() => data.serverToday));
+	let mounted = $state(false);
+	onMount(() => {
+		today = todayISO();
+		mounted = true;
+	});
 
 	const openTasks = $derived(tasks.filter((task) => task.status !== 'done'));
 	const overdue = $derived(openTasks.filter((task) => isOverdue(task.due_date, today)));
 	const dueToday = $derived(openTasks.filter((task) => isDueToday(task.due_date, today)));
 	const upcoming = $derived(openTasks.filter((task) => isUpcoming(task.due_date, today)));
 	const inProgress = $derived(openTasks.filter((task) => task.status === 'doing'));
-	const completedToday = $derived(
-		tasks.filter(
+	const otherOpen = $derived(
+		openTasks.filter(
 			(task) =>
-				task.status === 'done' &&
-				task.completed_at !== null &&
-				task.completed_at.slice(0, 10) === today
+				!isOverdue(task.due_date, today) &&
+				!isDueToday(task.due_date, today) &&
+				!isUpcoming(task.due_date, today)
 		)
+	);
+	const completedToday = $derived(
+		tasks.filter((task) => {
+			if (task.status !== 'done' || task.completed_at === null) return false;
+			return mounted
+				? localDateFromISO(task.completed_at) === today
+				: serverCompletedIds.has(task.id);
+		})
 	);
 	const stats = $derived([
 		{ label: 'Overdue', value: overdue.length },
@@ -31,7 +46,7 @@
 		{ label: 'In progress', value: inProgress.length },
 		{ label: 'Done today', value: completedToday.length }
 	]);
-	const hasOpenTasks = $derived(overdue.length + dueToday.length + upcoming.length > 0);
+	const hasOpenTasks = $derived(openTasks.length > 0);
 </script>
 
 <svelte:head>
@@ -71,7 +86,7 @@
 			</div>
 			<div class="space-y-3">
 				{#each overdue as task (task.id)}
-					<TaskCard {task} {projects} {labels} />
+					<TaskCard {task} {projects} {labels} {today} />
 				{/each}
 			</div>
 		</section>
@@ -87,7 +102,7 @@
 			</div>
 			<div class="space-y-3">
 				{#each dueToday as task (task.id)}
-					<TaskCard {task} {projects} {labels} />
+					<TaskCard {task} {projects} {labels} {today} />
 				{/each}
 			</div>
 		</section>
@@ -103,7 +118,23 @@
 			</div>
 			<div class="space-y-3">
 				{#each upcoming as task (task.id)}
-					<TaskCard {task} {projects} {labels} />
+					<TaskCard {task} {projects} {labels} {today} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if otherOpen.length > 0}
+		<section class="space-y-3">
+			<div class="flex items-center gap-2">
+				<h2 class="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
+					Open tasks
+				</h2>
+				<span class="text-muted-foreground text-xs">{otherOpen.length}</span>
+			</div>
+			<div class="space-y-3">
+				{#each otherOpen as task (task.id)}
+					<TaskCard {task} {projects} {labels} {today} />
 				{/each}
 			</div>
 		</section>
@@ -119,7 +150,7 @@
 			</div>
 			<div class="space-y-3">
 				{#each completedToday as task (task.id)}
-					<TaskCard {task} {projects} {labels} />
+					<TaskCard {task} {projects} {labels} {today} />
 				{/each}
 			</div>
 		</section>

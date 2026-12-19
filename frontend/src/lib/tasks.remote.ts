@@ -105,11 +105,28 @@ function taskError(issue: TaskIssueFactory, result: Extract<ValidationResult, { 
 	return issue[result.field](result.message);
 }
 
+// Keep in sync with maxTaskLimit in backend/internal/api/task_api.go.
+const TASK_PAGE_SIZE = 1000;
+
 export const getTasks = query(async (): Promise<Task[]> => {
-	const response = await apiFetch('/tasks', requireToken());
-	const data = await response.json().catch(() => ({}));
-	if (!response.ok) throw new Error(data.error ?? 'Could not load tasks');
-	return Array.isArray(data.tasks) ? (data.tasks as Task[]) : [];
+	const token = requireToken();
+	const tasks: Task[] = [];
+	const seen = new Set<number>();
+	for (let offset = 0; ; offset += TASK_PAGE_SIZE) {
+		const response = await apiFetch(`/tasks?limit=${TASK_PAGE_SIZE}&offset=${offset}`, token);
+		const data = await response.json().catch(() => ({}));
+		if (!response.ok) throw new Error(data.error ?? 'Could not load tasks');
+		const page = Array.isArray(data.tasks) ? (data.tasks as Task[]) : [];
+		let fresh = 0;
+		for (const task of page) {
+			if (seen.has(task.id)) continue;
+			seen.add(task.id);
+			tasks.push(task);
+			fresh++;
+		}
+		if (page.length < TASK_PAGE_SIZE || fresh === 0) break;
+	}
+	return tasks;
 });
 
 export const addTask = form<TaskFormInput, { ok: true }>('unchecked', async (data, issue) => {
@@ -147,26 +164,32 @@ export const updateTask = form<UpdateTaskInput, { ok: true }>('unchecked', async
 	return { ok: true };
 });
 
-export const setTaskStatus = form<{ id: string; status: string }, { ok: true }>(
-	'unchecked',
-	async (data) => {
-		const id = Number(data.id);
-		if (!Number.isInteger(id) || id < 1) throw invalid('Invalid task');
-		const status = (data.status ?? '').trim();
-		if (!['todo', 'doing', 'done'].includes(status)) throw invalid('Invalid status');
-
-		const response = await apiFetch(`/tasks/${id}/status`, requireToken(), {
-			method: 'PATCH',
-			body: JSON.stringify({ status })
-		});
-		if (!response.ok) {
-			const body = await response.json().catch(() => ({}));
-			throw invalid(body.error ?? 'Could not update the task');
-		}
-		await getTasks().refresh();
-		return { ok: true };
+export const setTaskStatus = form<
+	{ id: string; status: string; today: string; expected_due_date: string },
+	{ ok: true }
+>('unchecked', async (data) => {
+	const id = Number(data.id);
+	if (!Number.isInteger(id) || id < 1) throw invalid('Invalid task');
+	const status = (data.status ?? '').trim();
+	if (!['todo', 'doing', 'done'].includes(status)) throw invalid('Invalid status');
+	const today = (data.today ?? '').trim();
+	if (today && !isValidDateString(today)) throw invalid('Invalid today date');
+	const expectedDueDate = (data.expected_due_date ?? '').trim();
+	if (expectedDueDate && !isValidDateString(expectedDueDate)) {
+		throw invalid('Invalid due date');
 	}
-);
+
+	const response = await apiFetch(`/tasks/${id}/status`, requireToken(), {
+		method: 'PATCH',
+		body: JSON.stringify({ status, today, expected_due_date: expectedDueDate })
+	});
+	if (!response.ok) {
+		const body = await response.json().catch(() => ({}));
+		throw invalid(body.error ?? 'Could not update the task');
+	}
+	await getTasks().refresh();
+	return { ok: true };
+});
 
 export const deleteTask = form<{ id: string }, { ok: true }>('unchecked', async (data) => {
 	const id = Number(data.id);

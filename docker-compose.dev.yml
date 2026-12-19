@@ -19,6 +19,7 @@ services:
       GOWORKOUT_DB_PASSWORD: ${GOWORKOUT_DB_PASSWORD}
       GOWORKOUT_DB_SCHEMA: ${GOWORKOUT_DB_SCHEMA}
       GOWORKOUT_DB_SSLMODE: ${GOWORKOUT_DB_SSLMODE:-disable}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
     depends_on:
       psql_goworkout:
         condition: service_healthy

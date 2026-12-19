@@ -46,34 +46,36 @@ func NewUserAPI(userStore store.UserStore, logger *log.Logger) *UserAPI {
 	}
 }
 
-func validateUsername(username string) error {
+func validateUsername(value string) (string, error) {
+	username := strings.TrimSpace(value)
 	if username == "" {
-		return errors.New("username is required")
+		return "", errors.New("username is required")
 	}
 	// Count characters, not bytes, so a non-ASCII name is not rejected for its byte length.
 	if utf8.RuneCountInString(username) < 3 {
-		return errors.New("username must be at least 3 characters long")
+		return "", errors.New("username must be at least 3 characters long")
 	}
 	if utf8.RuneCountInString(username) > 20 {
-		return errors.New("username must be at most 20 characters long")
+		return "", errors.New("username must be at most 20 characters long")
 	}
-	return nil
+	return username, nil
 }
 
-func validateEmail(email string) error {
+func validateEmail(value string) (string, error) {
+	email := strings.TrimSpace(value)
 	if email == "" {
-		return errors.New("email is required")
+		return "", errors.New("email is required")
 	}
 	if len(email) < 5 {
-		return errors.New("email must be at least 5 characters long")
+		return "", errors.New("email must be at least 5 characters long")
 	}
 	if len(email) > 50 {
-		return errors.New("email must be at most 50 characters long")
+		return "", errors.New("email must be at most 50 characters long")
 	}
 	if !emailRegex.MatchString(email) {
-		return errors.New("invalid email format")
+		return "", errors.New("invalid email format")
 	}
-	return nil
+	return email, nil
 }
 
 func isUniqueViolation(err error) bool {
@@ -82,12 +84,16 @@ func isUniqueViolation(err error) bool {
 }
 
 func (h *UserAPI) ValidateRegisterRequest(req *registerUserRequest) error {
-	if err := validateUsername(req.Username); err != nil {
+	username, err := validateUsername(req.Username)
+	if err != nil {
 		return err
 	}
-	if err := validateEmail(req.Email); err != nil {
+	email, err := validateEmail(req.Email)
+	if err != nil {
 		return err
 	}
+	req.Username = username
+	req.Email = email
 	if req.Password == "" {
 		return errors.New("password is required")
 	}
@@ -167,18 +173,20 @@ func (h *UserAPI) HandleUpdateCurrentUser(w http.ResponseWriter, r *http.Request
 	user := middleware.GetUser(r)
 
 	if req.Username != nil {
-		if err := validateUsername(*req.Username); err != nil {
+		username, err := validateUsername(*req.Username)
+		if err != nil {
 			utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": err.Error()})
 			return
 		}
-		user.Username = *req.Username
+		user.Username = username
 	}
 	if req.Email != nil {
-		if err := validateEmail(*req.Email); err != nil {
+		email, err := validateEmail(*req.Email)
+		if err != nil {
 			utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": err.Error()})
 			return
 		}
-		user.Email = *req.Email
+		user.Email = email
 	}
 	if req.Bio != nil {
 		user.Bio = *req.Bio

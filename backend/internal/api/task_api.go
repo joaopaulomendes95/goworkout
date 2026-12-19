@@ -116,6 +116,18 @@ func taskLimitFromRequest(r *http.Request) int {
 	return value
 }
 
+func taskOffsetFromRequest(r *http.Request) int {
+	raw := r.URL.Query().Get("offset")
+	if raw == "" {
+		return 0
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < 0 {
+		return 0
+	}
+	return value
+}
+
 type TaskAPI struct {
 	taskStore store.TaskStore
 	logger    *log.Logger
@@ -131,6 +143,8 @@ func writeTaskStoreError(w http.ResponseWriter, logger *log.Logger, err error, a
 		utils.WriteJSON(w, http.StatusNotFound, utils.Envelope{"error": "task not found"})
 	case errors.Is(err, store.ErrInvalidReference):
 		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "project or label not found"})
+	case errors.Is(err, store.ErrDueDateMismatch):
+		utils.WriteJSON(w, http.StatusConflict, utils.Envelope{"error": "task changed; reload and try again"})
 	default:
 		logger.Printf("ERROR: %s: %v", action, err)
 		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
@@ -138,7 +152,11 @@ func writeTaskStoreError(w http.ResponseWriter, logger *log.Logger, err error, a
 }
 
 func (h *TaskAPI) HandleGetTasks(w http.ResponseWriter, r *http.Request) {
-	tasks, err := h.taskStore.GetTasksForUser(middleware.GetUser(r).ID, taskLimitFromRequest(r))
+	tasks, err := h.taskStore.GetTasksForUser(
+		middleware.GetUser(r).ID,
+		taskLimitFromRequest(r),
+		taskOffsetFromRequest(r),
+	)
 	if err != nil {
 		h.logger.Printf("ERROR: get tasks: %v", err)
 		utils.WriteJSON(w, http.StatusInternalServerError, utils.Envelope{"error": "internal server error"})
@@ -248,7 +266,9 @@ func (h *TaskAPI) HandleSetTaskStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Status string `json:"status"`
+		Status          string  `json:"status"`
+		Today           string  `json:"today"`
+		ExpectedDueDate *string `json:"expected_due_date"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "invalid request payload"})
@@ -259,7 +279,27 @@ func (h *TaskAPI) HandleSetTaskStatus(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "status must be todo, doing or done"})
 		return
 	}
-	task, err := h.taskStore.SetTaskStatus(id, middleware.GetUser(r).ID, status)
+	today := time.Now().UTC()
+	if raw := strings.TrimSpace(req.Today); raw != "" {
+		parsed, err := time.Parse("2006-01-02", raw)
+		if err != nil {
+			utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "today must use YYYY-MM-DD"})
+			return
+		}
+		today = parsed
+	}
+	var expectedDueDate *string
+	if req.ExpectedDueDate != nil {
+		value := strings.TrimSpace(*req.ExpectedDueDate)
+		if value != "" {
+			if _, err := time.Parse("2006-01-02", value); err != nil {
+				utils.WriteJSON(w, http.StatusBadRequest, utils.Envelope{"error": "expected_due_date must use YYYY-MM-DD"})
+				return
+			}
+		}
+		expectedDueDate = &value
+	}
+	task, err := h.taskStore.SetTaskStatus(id, middleware.GetUser(r).ID, status, today, expectedDueDate)
 	if err != nil {
 		writeTaskStoreError(w, h.logger, err, "set task status")
 		return

@@ -5,6 +5,10 @@ import { form, getRequestEvent } from '$app/server';
 import { apiFetch } from '#lib/server/api';
 import { safeRedirectTo } from '#lib/server/redirect';
 
+function clientIPHeaders(): { 'X-Tasknest-Client-IP': string } {
+	return { 'X-Tasknest-Client-IP': getRequestEvent().getClientAddress() };
+}
+
 export type LoginInput = {
 	username: string;
 	password: string;
@@ -19,6 +23,7 @@ export const login = form<LoginInput, void>('unchecked', async (data) => {
 
 	const response = await apiFetch('/tokens/authentication', undefined, {
 		method: 'POST',
+		headers: clientIPHeaders(),
 		body: JSON.stringify({ username, password })
 	});
 
@@ -69,6 +74,7 @@ export const register = form<RegisterInput, void>('unchecked', async (data, issu
 
 	const response = await apiFetch('/users', undefined, {
 		method: 'POST',
+		headers: clientIPHeaders(),
 		body: JSON.stringify({ username, email, password, bio: data.bio ?? '' })
 	});
 

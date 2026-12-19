@@ -8,10 +8,16 @@
 	import Badge from './Badge.svelte';
 	import Card from './Card.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
+	import Notice from './Notice.svelte';
 	import TaskEditForm from './TaskEditForm.svelte';
 	import { buttonVariants } from './ui/button';
 
-	let { task, projects, labels }: { task: Task; projects: Project[]; labels: Label[] } = $props();
+	let {
+		task,
+		projects,
+		labels,
+		today
+	}: { task: Task; projects: Project[]; labels: Label[]; today: string } = $props();
 
 	const statusForms = untrack(() =>
 		STATUS_OPTIONS.map((option) => ({
@@ -20,19 +26,34 @@
 		}))
 	);
 	const remove = untrack(() => deleteTask.for(String(task.id)));
-	const today = todayISO();
 
 	let confirmOpen = $state(false);
 
 	const project = $derived(projects.find((item) => item.id === task.project_id) ?? null);
 	const taskLabels = $derived(labels.filter((label) => task.label_ids.includes(label.id)));
 	const overdue = $derived(task.status !== 'done' && isOverdue(task.due_date, today));
+	const statusMessages = $derived([
+		...new Set(
+			statusForms.flatMap((option) =>
+				(option.form.fields.allIssues() ?? []).map((issue) => issue.message)
+			)
+		)
+	]);
 
 	const priorityVariant = {
 		low: 'default',
 		medium: 'warning',
 		high: 'danger'
 	} as const;
+
+	function refreshToday(event: MouseEvent) {
+		const button = event.currentTarget;
+		if (!(button instanceof HTMLElement)) return;
+		const input = button
+			.closest('form')
+			?.querySelector<HTMLInputElement>('input[data-today-input]');
+		if (input) input.value = todayISO();
+	}
 
 	function askDelete(event: MouseEvent) {
 		event.preventDefault();
@@ -106,11 +127,15 @@
 				<form {...option.form}>
 					<input {...option.form.fields.id.as('hidden', String(task.id))} />
 					<input {...option.form.fields.status.as('hidden', option.value)} />
+					<input {...option.form.fields.today.as('hidden', today)} data-today-input />
+					<input {...option.form.fields.expected_due_date.as('hidden', task.due_date ?? '')} />
 					<button
 						type="submit"
+						onclick={refreshToday}
+						disabled={option.form.pending > 0}
 						aria-pressed={task.status === option.value}
 						class={cn(
-							'rounded-md px-2 py-1 text-xs font-medium transition-colors',
+							'rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50',
 							task.status === option.value
 								? 'bg-card text-foreground shadow-xs'
 								: 'text-muted-foreground hover:text-foreground'
@@ -151,6 +176,14 @@
 			</div>
 		</details>
 	</div>
+
+	{#if statusMessages.length > 0}
+		<div class="mt-3 space-y-2">
+			{#each statusMessages as message (message)}
+				<Notice kind="error">{message}</Notice>
+			{/each}
+		</div>
+	{/if}
 </Card>
 
 <ConfirmDialog bind:open={confirmOpen} title="Delete task?" onconfirm={confirmDelete}>

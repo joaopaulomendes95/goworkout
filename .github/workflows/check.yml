@@ -10,15 +10,30 @@ jobs:
   check:
     runs-on: ubuntu-latest
 
-    steps:
-      - uses: actions/checkout@v4
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: goworkout
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d goworkout"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
-      - uses: actions/setup-go@v5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -28,6 +43,17 @@ jobs:
         run: npm ci --prefix frontend
 
       # gofmt, go vet, go test, frontend tests, types, lint and production build.
-      # The Go integration test skips itself without GOWORKOUT_TEST_DB.
       - name: Run every check
         run: make check
+
+      # Real SQL stores and migrations against PostgreSQL.
+      - name: Run database integration tests
+        env:
+          GOWORKOUT_DB_HOST: localhost
+          GOWORKOUT_DB_PORT: 5432
+          GOWORKOUT_DB_DATABASE: goworkout
+          GOWORKOUT_DB_USERNAME: postgres
+          GOWORKOUT_DB_PASSWORD: postgres
+          GOWORKOUT_DB_SCHEMA: public
+          GOWORKOUT_DB_SSLMODE: disable
+        run: make itest

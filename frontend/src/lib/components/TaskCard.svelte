@@ -28,9 +28,13 @@
 	const project = $derived(projects.find((item) => item.id === task.project_id) ?? null);
 	const taskLabels = $derived(labels.filter((label) => task.label_ids.includes(label.id)));
 	const overdue = $derived(task.status !== 'done' && isOverdue(task.due_date, today));
-	const statusIssues = $derived(
-		statusForms.flatMap((option) => option.form.fields.allIssues() ?? [])
-	);
+	const statusMessages = $derived([
+		...new Set(
+			statusForms.flatMap((option) =>
+				(option.form.fields.allIssues() ?? []).map((issue) => issue.message)
+			)
+		)
+	]);
 
 	const priorityVariant = {
 		low: 'default',
@@ -159,10 +163,10 @@
 		</details>
 	</div>
 
-	{#if statusIssues.length > 0}
+	{#if statusMessages.length > 0}
 		<div class="mt-3 space-y-2">
-			{#each statusIssues as issue, i (i)}
-				<Notice kind="error">{issue.message}</Notice>
+			{#each statusMessages as message (message)}
+				<Notice kind="error">{message}</Notice>
 			{/each}
 		</div>
 	{/if}

@@ -11,9 +11,12 @@
 	const tasks = $derived(data.tasks);
 	const projects = $derived(data.projects);
 	const labels = $derived(data.labels);
+	const serverCompletedIds = new Set(data.serverCompletedToday);
 	let today = $state(untrack(() => data.serverToday));
+	let mounted = $state(false);
 	onMount(() => {
 		today = todayISO();
+		mounted = true;
 	});
 
 	const openTasks = $derived(tasks.filter((task) => task.status !== 'done'));
@@ -30,12 +33,12 @@
 		)
 	);
 	const completedToday = $derived(
-		tasks.filter(
-			(task) =>
-				task.status === 'done' &&
-				task.completed_at !== null &&
-				localDateFromISO(task.completed_at) === today
-		)
+		tasks.filter((task) => {
+			if (task.status !== 'done' || task.completed_at === null) return false;
+			return mounted
+				? localDateFromISO(task.completed_at) === today
+				: serverCompletedIds.has(task.id);
+		})
 	);
 	const stats = $derived([
 		{ label: 'Overdue', value: overdue.length },

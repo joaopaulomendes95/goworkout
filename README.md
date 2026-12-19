@@ -112,7 +112,9 @@ only when the request comes from a trusted proxy range (loopback and private net
 default); set `TRUSTED_PROXY_CIDRS` to the frontend's egress range when it is not private so
 login rate limits follow each browser. When the frontend itself runs behind a reverse proxy,
 set adapter-node's `ADDRESS_HEADER` (for example `X-Forwarded-For`) and `XFF_DEPTH` so its
-`getClientAddress()` returns each browser's address instead of the proxy's.
+`getClientAddress()` returns each browser's address instead of the proxy's. Keep the API
+reachable only from the frontend (or a proxy that strips a client-supplied
+`X-Tasknest-Client-IP` header); otherwise direct callers can choose their own rate-limit bucket.
 
 ### Backend alone
 

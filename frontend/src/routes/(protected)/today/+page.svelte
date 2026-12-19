@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount, untrack } from 'svelte';
 	import { Inbox } from '@lucide/svelte';
 	import type { PageProps } from './$types';
 	import Card from '#lib/components/Card.svelte';
@@ -10,7 +11,10 @@
 	const tasks = $derived(data.tasks);
 	const projects = $derived(data.projects);
 	const labels = $derived(data.labels);
-	const today = todayISO();
+	let today = $state(untrack(() => data.serverToday));
+	onMount(() => {
+		today = todayISO();
+	});
 
 	const openTasks = $derived(tasks.filter((task) => task.status !== 'done'));
 	const overdue = $derived(openTasks.filter((task) => isOverdue(task.due_date, today)));
@@ -79,7 +83,7 @@
 			</div>
 			<div class="space-y-3">
 				{#each overdue as task (task.id)}
-					<TaskCard {task} {projects} {labels} />
+					<TaskCard {task} {projects} {labels} {today} />
 				{/each}
 			</div>
 		</section>
@@ -95,7 +99,7 @@
 			</div>
 			<div class="space-y-3">
 				{#each dueToday as task (task.id)}
-					<TaskCard {task} {projects} {labels} />
+					<TaskCard {task} {projects} {labels} {today} />
 				{/each}
 			</div>
 		</section>
@@ -111,7 +115,7 @@
 			</div>
 			<div class="space-y-3">
 				{#each upcoming as task (task.id)}
-					<TaskCard {task} {projects} {labels} />
+					<TaskCard {task} {projects} {labels} {today} />
 				{/each}
 			</div>
 		</section>
@@ -127,7 +131,7 @@
 			</div>
 			<div class="space-y-3">
 				{#each otherOpen as task (task.id)}
-					<TaskCard {task} {projects} {labels} />
+					<TaskCard {task} {projects} {labels} {today} />
 				{/each}
 			</div>
 		</section>
@@ -143,7 +147,7 @@
 			</div>
 			<div class="space-y-3">
 				{#each completedToday as task (task.id)}
-					<TaskCard {task} {projects} {labels} />
+					<TaskCard {task} {projects} {labels} {today} />
 				{/each}
 			</div>
 		</section>

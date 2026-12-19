@@ -393,7 +393,7 @@ func (s *PostgresTaskStore) DeleteTask(id, userID int) error {
 	return nil
 }
 
-func nextDueDate(current sql.NullString, recurrence string, recurrenceDay sql.NullInt64, now time.Time) string {
+func nextDueDate(current sql.NullString, recurrence string, recurrenceDay sql.NullInt64, now time.Time) (string, sql.NullInt64) {
 	base := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	if current.Valid {
 		if parsed, err := time.Parse("2006-01-02", current.String); err == nil && !parsed.Before(base) {
@@ -412,12 +412,14 @@ func nextDueDate(current sql.NullString, recurrence string, recurrenceDay sql.Nu
 		if recurrenceDay.Valid && recurrenceDay.Int64 >= 1 && recurrenceDay.Int64 <= 31 {
 			day = int(recurrenceDay.Int64)
 		}
+		anchor := sql.NullInt64{Int64: int64(day), Valid: true}
 		if day > lastDay {
 			day = lastDay
 		}
 		base = time.Date(next.Year(), next.Month(), day, 0, 0, 0, 0, time.UTC)
+		return base.Format("2006-01-02"), anchor
 	}
-	return base.Format("2006-01-02")
+	return base.Format("2006-01-02"), recurrenceDay
 }
 
 // SetTaskStatus updates a task status. Completing a recurring task advances its due date from
@@ -461,12 +463,17 @@ func (s *PostgresTaskStore) SetTaskStatus(id, userID int, status string, today t
 	}
 
 	if status == "done" && recurrence != "none" {
-		next := nextDueDate(dueDate, recurrence, recurrenceDay, today)
+		next, anchor := nextDueDate(dueDate, recurrence, recurrenceDay, today)
+		var anchorParam any
+		if anchor.Valid {
+			anchorParam = int(anchor.Int64)
+		}
 		_, err = tx.Exec(
 			`UPDATE tasks
-			 SET due_date = $1, status = 'todo', completed_at = NULL, updated_at = CURRENT_TIMESTAMP
-			 WHERE id = $2 AND user_id = $3`,
+			 SET due_date = $1, recurrence_day = $2, status = 'todo', completed_at = NULL, updated_at = CURRENT_TIMESTAMP
+			 WHERE id = $3 AND user_id = $4`,
 			dateParam(&next),
+			anchorParam,
 			id,
 			userID,
 		)

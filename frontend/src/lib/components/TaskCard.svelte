@@ -12,7 +12,12 @@
 	import TaskEditForm from './TaskEditForm.svelte';
 	import { buttonVariants } from './ui/button';
 
-	let { task, projects, labels }: { task: Task; projects: Project[]; labels: Label[] } = $props();
+	let {
+		task,
+		projects,
+		labels,
+		today
+	}: { task: Task; projects: Project[]; labels: Label[]; today: string } = $props();
 
 	const statusForms = untrack(() =>
 		STATUS_OPTIONS.map((option) => ({
@@ -21,7 +26,6 @@
 		}))
 	);
 	const remove = untrack(() => deleteTask.for(String(task.id)));
-	const today = todayISO();
 
 	let confirmOpen = $state(false);
 
@@ -41,6 +45,15 @@
 		medium: 'warning',
 		high: 'danger'
 	} as const;
+
+	function refreshToday(event: MouseEvent) {
+		const button = event.currentTarget;
+		if (!(button instanceof HTMLElement)) return;
+		const input = button
+			.closest('form')
+			?.querySelector<HTMLInputElement>('input[data-today-input]');
+		if (input) input.value = todayISO();
+	}
 
 	function askDelete(event: MouseEvent) {
 		event.preventDefault();
@@ -114,10 +127,11 @@
 				<form {...option.form}>
 					<input {...option.form.fields.id.as('hidden', String(task.id))} />
 					<input {...option.form.fields.status.as('hidden', option.value)} />
-					<input {...option.form.fields.today.as('hidden', today)} />
+					<input {...option.form.fields.today.as('hidden', today)} data-today-input />
 					<input {...option.form.fields.expected_due_date.as('hidden', task.due_date ?? '')} />
 					<button
 						type="submit"
+						onclick={refreshToday}
 						disabled={option.form.pending > 0}
 						aria-pressed={task.status === option.value}
 						class={cn(

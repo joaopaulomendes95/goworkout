@@ -199,6 +199,25 @@ func TestTaskNestOwnership(t *testing.T) {
 		t.Fatalf("month end after move: %+v, %v", afterMove, err)
 	}
 
+	undated, err := tasks.CreateTask(&Task{
+		UserID:     owner.ID,
+		Title:      "Undated monthly",
+		Priority:   "medium",
+		Recurrence: "monthly",
+		Status:     "todo",
+	})
+	if err != nil {
+		t.Fatalf("create undated monthly task: %v", err)
+	}
+	undatedFeb, err := tasks.SetTaskStatus(undated.ID, owner.ID, "done", time.Date(2030, 1, 31, 0, 0, 0, 0, time.UTC), nil)
+	if err != nil || undatedFeb == nil || undatedFeb.DueDate == nil || *undatedFeb.DueDate != "2030-02-28" {
+		t.Fatalf("undated monthly after Jan: %+v, %v", undatedFeb, err)
+	}
+	undatedMar, err := tasks.SetTaskStatus(undated.ID, owner.ID, "done", time.Date(2030, 2, 28, 0, 0, 0, 0, time.UTC), nil)
+	if err != nil || undatedMar == nil || undatedMar.DueDate == nil || *undatedMar.DueDate != "2030-03-31" {
+		t.Fatalf("undated monthly after Feb: %+v, %v", undatedMar, err)
+	}
+
 	// Updating a user writes the new values and bumps updated_at.
 	owner.Bio = "updated bio"
 	if err := users.UpdateUser(owner); err != nil {

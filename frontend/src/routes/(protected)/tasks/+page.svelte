@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { Inbox, LayoutGrid, List } from '@lucide/svelte';
@@ -14,7 +15,10 @@
 	const projects = $derived(data.projects);
 	const labels = $derived(data.labels);
 	const view = $derived(page.url.searchParams.get('view') === 'board' ? 'board' : 'list');
-	const today = todayISO();
+	let today = $state(untrack(() => data.serverToday));
+	onMount(() => {
+		today = todayISO();
+	});
 
 	const columns = $derived(
 		STATUS_OPTIONS.map((status) => ({
@@ -87,7 +91,7 @@
 					</div>
 					<div class="space-y-3">
 						{#each column.tasks as task (task.id)}
-							<TaskCard {task} {projects} {labels} />
+							<TaskCard {task} {projects} {labels} {today} />
 						{:else}
 							<p
 								class="border-border text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs"
@@ -102,7 +106,7 @@
 	{:else}
 		<div class="space-y-3">
 			{#each tasks as task (task.id)}
-				<TaskCard {task} {projects} {labels} />
+				<TaskCard {task} {projects} {labels} {today} />
 			{/each}
 		</div>
 	{/if}

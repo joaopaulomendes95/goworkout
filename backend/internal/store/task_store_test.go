@@ -49,9 +49,16 @@ func TestNextDueDate(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := nextDueDate(tc.current, tc.recurrence, tc.recurrenceDay, now); got != tc.want {
+			if got, _ := nextDueDate(tc.current, tc.recurrence, tc.recurrenceDay, now); got != tc.want {
 				t.Fatalf("got %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestNextDueDateSetsAnchorForUndatedMonthlyTask(t *testing.T) {
+	next, anchor := nextDueDate(sql.NullString{}, "monthly", sql.NullInt64{}, time.Date(2030, 1, 31, 0, 0, 0, 0, time.UTC))
+	if next != "2030-02-28" || !anchor.Valid || anchor.Int64 != 31 {
+		t.Fatalf("got next=%s anchor=%v, want 2030-02-28 and 31", next, anchor)
 	}
 }

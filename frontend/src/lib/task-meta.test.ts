@@ -36,8 +36,15 @@ test('classifies due dates against today', () => {
 });
 
 test('uses the local calendar day, not UTC', () => {
-	assert.equal(todayISO(new Date(2026, 5, 2, 0, 30)), '2026-06-02');
-	assert.equal(todayISO(new Date(2026, 5, 2, 23, 30)), '2026-06-02');
-	const local = new Date(2026, 5, 2, 23, 30);
-	assert.equal(localDateFromISO(local.toISOString()), '2026-06-02');
+	const previousTZ = process.env.TZ;
+	process.env.TZ = 'America/Los_Angeles';
+	try {
+		// 02:30 UTC on Jun 3 is 19:30 on Jun 2 in Los Angeles.
+		assert.equal(todayISO(new Date('2026-06-03T02:30:00Z')), '2026-06-02');
+		assert.equal(localDateFromISO('2026-06-03T02:30:00Z'), '2026-06-02');
+		assert.equal(todayISO(new Date('2026-06-03T08:30:00Z')), '2026-06-03');
+	} finally {
+		if (previousTZ === undefined) delete process.env.TZ;
+		else process.env.TZ = previousTZ;
+	}
 });

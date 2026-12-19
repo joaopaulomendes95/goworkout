@@ -105,18 +105,26 @@ function taskError(issue: TaskIssueFactory, result: Extract<ValidationResult, { 
 	return issue[result.field](result.message);
 }
 
+// Keep in sync with maxTaskLimit in backend/internal/api/task_api.go.
 const TASK_PAGE_SIZE = 1000;
 
 export const getTasks = query(async (): Promise<Task[]> => {
 	const token = requireToken();
 	const tasks: Task[] = [];
+	const seen = new Set<number>();
 	for (let offset = 0; ; offset += TASK_PAGE_SIZE) {
 		const response = await apiFetch(`/tasks?limit=${TASK_PAGE_SIZE}&offset=${offset}`, token);
 		const data = await response.json().catch(() => ({}));
 		if (!response.ok) throw new Error(data.error ?? 'Could not load tasks');
 		const page = Array.isArray(data.tasks) ? (data.tasks as Task[]) : [];
-		tasks.push(...page);
-		if (page.length < TASK_PAGE_SIZE) break;
+		let fresh = 0;
+		for (const task of page) {
+			if (seen.has(task.id)) continue;
+			seen.add(task.id);
+			tasks.push(task);
+			fresh++;
+		}
+		if (page.length < TASK_PAGE_SIZE || fresh === 0) break;
 	}
 	return tasks;
 });

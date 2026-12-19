@@ -18,51 +18,34 @@ const clientIPHeader = "X-Tasknest-Client-IP"
 // The frontend server sends the browser's address in clientIPHeader. Trust that header only
 // when the request comes from a proxy range (default: loopback and private networks, which
 // covers the Compose network and a local dev server). Set TRUSTED_PROXY_CIDRS to override.
-func trustedProxyCIDRs() []*net.IPNet {
+func trustedProxyPrefixes() []string {
 	raw := strings.TrimSpace(os.Getenv("TRUSTED_PROXY_CIDRS"))
 	if raw == "" {
 		raw = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
 	}
-	var cidrs []*net.IPNet
+	var prefixes []string
 	for _, entry := range strings.Split(raw, ",") {
-		_, network, err := net.ParseCIDR(strings.TrimSpace(entry))
-		if err == nil {
-			cidrs = append(cidrs, network)
+		if entry = strings.TrimSpace(entry); entry != "" {
+			prefixes = append(prefixes, entry)
 		}
 	}
-	return cidrs
+	return prefixes
 }
 
-func isTrustedProxy(ip net.IP, trusted []*net.IPNet) bool {
-	for _, network := range trusted {
-		if network.Contains(ip) {
-			return true
+func clientIPKey(r *http.Request) (string, error) {
+	ip := chimiddleware.GetClientIP(r.Context())
+	if ip == "" {
+		ip = r.RemoteAddr
+		if host, _, err := net.SplitHostPort(ip); err == nil {
+			ip = host
 		}
 	}
-	return false
-}
-
-func clientIPKey(trusted []*net.IPNet) httprate.KeyFunc {
-	return func(r *http.Request) (string, error) {
-		remote := r.RemoteAddr
-		if host, _, err := net.SplitHostPort(remote); err == nil {
-			remote = host
-		}
-		client := remote
-		if ip := net.ParseIP(remote); ip != nil && isTrustedProxy(ip, trusted) {
-			if forwarded := strings.TrimSpace(r.Header.Get(clientIPHeader)); forwarded != "" {
-				if parsed := net.ParseIP(forwarded); parsed != nil {
-					client = parsed.String()
-				}
-			}
-		}
-		return httprate.CanonicalizeIP(client), nil
-	}
+	return httprate.CanonicalizeIP(ip), nil
 }
 
 func (s *Server) RegisterRoutes() http.Handler {
 	r := chi.NewRouter()
-	clientKey := clientIPKey(trustedProxyCIDRs())
+	r.Use(chimiddleware.ClientIPFromHeader(clientIPHeader, trustedProxyPrefixes()...))
 
 	allowedOrigin := os.Getenv("ALLOWED_ORIGIN")
 	if allowedOrigin == "" {
@@ -117,8 +100,8 @@ func (s *Server) RegisterRoutes() http.Handler {
 	// Per-account limits live in the handlers. These caps key on the browser's address, sent
 	// by the frontend proxy, so one busy or hostile client cannot exhaust a shared bucket for
 	// everyone else while still bounding bcrypt work per IP.
-	r.With(httprate.LimitBy(20, time.Minute, clientKey)).Post("/users", s.UserAPI.HandleRegisterUser)
-	r.With(httprate.LimitBy(60, time.Minute, clientKey)).Post("/tokens/authentication", s.TokenAPI.HandleCreateToken)
+	r.With(httprate.LimitBy(20, time.Minute, clientIPKey)).Post("/users", s.UserAPI.HandleRegisterUser)
+	r.With(httprate.LimitBy(60, time.Minute, clientIPKey)).Post("/tokens/authentication", s.TokenAPI.HandleCreateToken)
 
 	return r
 }

@@ -188,6 +188,16 @@ func TestTaskNestOwnership(t *testing.T) {
 	if err != nil || afterFeb == nil || afterFeb.DueDate == nil || *afterFeb.DueDate != "2030-03-31" {
 		t.Fatalf("month end after Feb: %+v, %v", afterFeb, err)
 	}
+	moved := *afterFeb
+	movedDue := "2030-03-15"
+	moved.DueDate = &movedDue
+	if err := tasks.UpdateTask(&moved); err != nil {
+		t.Fatalf("re-anchor month end task: %v", err)
+	}
+	afterMove, err := tasks.SetTaskStatus(monthEnd.ID, owner.ID, "done", time.Date(2030, 3, 15, 0, 0, 0, 0, time.UTC), nil)
+	if err != nil || afterMove == nil || afterMove.DueDate == nil || *afterMove.DueDate != "2030-04-15" {
+		t.Fatalf("month end after move: %+v, %v", afterMove, err)
+	}
 
 	// Updating a user writes the new values and bumps updated_at.
 	owner.Bio = "updated bio"

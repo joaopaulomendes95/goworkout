@@ -29,6 +29,7 @@ func TestValidateRegisterRequest(t *testing.T) {
 		{"long password", registerUserRequest{Username: "joao", Email: "joao@example.com", Password: strings.Repeat("a", 73)}, true},
 		{"short multibyte password counts characters", registerUserRequest{Username: "joao", Email: "joao@example.com", Password: "ééééééé"}, true},
 		{"long multibyte password counts bytes", registerUserRequest{Username: "joao", Email: "joao@example.com", Password: strings.Repeat("é", 37)}, true},
+		{"whitespace username", registerUserRequest{Username: "   ", Email: "joao@example.com", Password: "password123"}, true},
 	}
 
 	h := NewUserAPI(nil, nil)
@@ -42,6 +43,21 @@ func TestValidateRegisterRequest(t *testing.T) {
 	}
 }
 
+func TestRegisterValidationTrimsIdentity(t *testing.T) {
+	h := NewUserAPI(nil, nil)
+	req := &registerUserRequest{
+		Username: "  joao  ",
+		Email:    "  joao@example.com  ",
+		Password: "password123",
+	}
+	if err := h.ValidateRegisterRequest(req); err != nil {
+		t.Fatal(err)
+	}
+	if req.Username != "joao" || req.Email != "joao@example.com" {
+		t.Fatalf("got username %q email %q, want trimmed values", req.Username, req.Email)
+	}
+}
+
 func TestUpdateCurrentUser(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -51,6 +67,7 @@ func TestUpdateCurrentUser(t *testing.T) {
 		wantBio    string
 	}{
 		{"valid", `{"username":"joana","email":"joana@example.com","bio":"hi"}`, nil, http.StatusOK, "hi"},
+		{"trims identity", `{"username":"  joana  ","email":"  joana@example.com  ","bio":"hi"}`, nil, http.StatusOK, "hi"},
 		{"bad username", `{"username":"jo"}`, nil, http.StatusBadRequest, ""},
 		{"bad email", `{"email":"nope"}`, nil, http.StatusBadRequest, ""},
 		{"taken username", `{"username":"joana"}`, &pgconn.PgError{Code: "23505"}, http.StatusConflict, ""},
@@ -72,6 +89,9 @@ func TestUpdateCurrentUser(t *testing.T) {
 			}
 			if tc.wantStatus == http.StatusOK && saved.Bio != tc.wantBio {
 				t.Fatalf("bio is %q, want %q", saved.Bio, tc.wantBio)
+			}
+			if tc.wantStatus == http.StatusOK && (saved.Username != "joana" || saved.Email != "joana@example.com") {
+				t.Fatalf("identity is %q / %q, want trimmed values", saved.Username, saved.Email)
 			}
 			if tc.wantStatus != http.StatusOK && saved.Bio != originalBio {
 				t.Fatal("a rejected update changed the user anyway")

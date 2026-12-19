@@ -4,7 +4,7 @@
 	import Card from '#lib/components/Card.svelte';
 	import TaskCard from '#lib/components/TaskCard.svelte';
 	import TaskCreateForm from '#lib/components/TaskCreateForm.svelte';
-	import { isDueToday, isOverdue, isUpcoming, todayISO } from '#lib/task-meta';
+	import { isDueToday, isOverdue, isUpcoming, localDateFromISO, todayISO } from '#lib/task-meta';
 
 	let { data }: PageProps = $props();
 	const tasks = $derived(data.tasks);
@@ -17,12 +17,20 @@
 	const dueToday = $derived(openTasks.filter((task) => isDueToday(task.due_date, today)));
 	const upcoming = $derived(openTasks.filter((task) => isUpcoming(task.due_date, today)));
 	const inProgress = $derived(openTasks.filter((task) => task.status === 'doing'));
+	const otherOpen = $derived(
+		openTasks.filter(
+			(task) =>
+				!isOverdue(task.due_date, today) &&
+				!isDueToday(task.due_date, today) &&
+				!isUpcoming(task.due_date, today)
+		)
+	);
 	const completedToday = $derived(
 		tasks.filter(
 			(task) =>
 				task.status === 'done' &&
 				task.completed_at !== null &&
-				task.completed_at.slice(0, 10) === today
+				localDateFromISO(task.completed_at) === today
 		)
 	);
 	const stats = $derived([
@@ -31,7 +39,7 @@
 		{ label: 'In progress', value: inProgress.length },
 		{ label: 'Done today', value: completedToday.length }
 	]);
-	const hasOpenTasks = $derived(overdue.length + dueToday.length + upcoming.length > 0);
+	const hasOpenTasks = $derived(openTasks.length > 0);
 </script>
 
 <svelte:head>
@@ -103,6 +111,22 @@
 			</div>
 			<div class="space-y-3">
 				{#each upcoming as task (task.id)}
+					<TaskCard {task} {projects} {labels} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if otherOpen.length > 0}
+		<section class="space-y-3">
+			<div class="flex items-center gap-2">
+				<h2 class="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
+					Open tasks
+				</h2>
+				<span class="text-muted-foreground text-xs">{otherOpen.length}</span>
+			</div>
+			<div class="space-y-3">
+				{#each otherOpen as task (task.id)}
 					<TaskCard {task} {projects} {labels} />
 				{/each}
 			</div>

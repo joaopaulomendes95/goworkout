@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/joaopaulomendes95/goworkout/internal/database"
+	"github.com/joaopaulomendes95/goworkout/internal/tokens"
 	"github.com/joaopaulomendes95/goworkout/migrations"
 )
 
@@ -105,7 +106,7 @@ func TestTaskNestOwnership(t *testing.T) {
 	if _, err := tasks.CreateTask(second); err != nil {
 		t.Fatalf("create second task: %v", err)
 	}
-	page, err := tasks.GetTasksForUser(owner.ID, 1)
+	page, err := tasks.GetTasksForUser(owner.ID, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,18 +115,73 @@ func TestTaskNestOwnership(t *testing.T) {
 	}
 
 	// Completing the recurring task advances its due date instead of marking it done.
-	updated, err := tasks.SetTaskStatus(created.ID, owner.ID, "done")
+	updated, err := tasks.SetTaskStatus(created.ID, owner.ID, "done", time.Now().UTC(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if updated == nil || updated.Status != "todo" || updated.DueDate == nil || *updated.DueDate != "2030-03-01" {
 		t.Fatalf("recurring task after complete: %+v", updated)
 	}
-	if _, err := tasks.SetTaskStatus(second.ID, owner.ID, "done"); err != nil {
+	if _, err := tasks.SetTaskStatus(second.ID, owner.ID, "done", time.Now().UTC(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if done, err := tasks.GetTaskByID(second.ID, owner.ID); err != nil || done == nil || done.Status != "done" || done.CompletedAt == nil {
 		t.Fatalf("completed task: %+v, %v", done, err)
+	}
+
+	// A legacy row with NULL bio still logs in and authenticates.
+	nullBio := newUser("nullbio")
+	if _, err := db.Exec("UPDATE users SET bio = NULL WHERE id = $1", nullBio.ID); err != nil {
+		t.Fatalf("null bio: %v", err)
+	}
+	reloadedNullBio, err := users.GetUserByUsername(nullBio.Username)
+	if err != nil || reloadedNullBio == nil || reloadedNullBio.Bio != "" {
+		t.Fatalf("null bio user: %+v, %v", reloadedNullBio, err)
+	}
+	nullBioToken, err := NewPostgresTokenStore(db).CreateNewToken(nullBio.ID, time.Hour, tokens.ScopeAuth)
+	if err != nil {
+		t.Fatalf("null bio token: %v", err)
+	}
+	authedNullBio, err := users.GetUserToken(tokens.ScopeAuth, nullBioToken.PlainText)
+	if err != nil || authedNullBio == nil || authedNullBio.Bio != "" {
+		t.Fatalf("null bio auth: %+v, %v", authedNullBio, err)
+	}
+
+	// Two tasks and page sizes of one: offset pages through the list.
+	offsetPage, err := tasks.GetTasksForUser(owner.ID, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(offsetPage) != 1 || offsetPage[0].ID != second.ID {
+		t.Fatalf("offset page came back as %+v", offsetPage)
+	}
+
+	// A stale completion is refused instead of advancing the wrong occurrence.
+	staleDue := "2030-01-01"
+	if _, err := tasks.SetTaskStatus(created.ID, owner.ID, "done", time.Now().UTC(), &staleDue); !errors.Is(err, ErrDueDateMismatch) {
+		t.Fatalf("stale completion returned %v, want ErrDueDateMismatch", err)
+	}
+
+	// Monthly tasks keep their intended day after a short month.
+	monthEndDue := "2030-01-31"
+	monthEnd, err := tasks.CreateTask(&Task{
+		UserID:     owner.ID,
+		Title:      "Month end",
+		Priority:   "medium",
+		DueDate:    &monthEndDue,
+		Recurrence: "monthly",
+		Status:     "todo",
+	})
+	if err != nil {
+		t.Fatalf("create month end task: %v", err)
+	}
+	afterJan, err := tasks.SetTaskStatus(monthEnd.ID, owner.ID, "done", time.Date(2030, 1, 31, 0, 0, 0, 0, time.UTC), nil)
+	if err != nil || afterJan == nil || afterJan.DueDate == nil || *afterJan.DueDate != "2030-02-28" {
+		t.Fatalf("month end after Jan: %+v, %v", afterJan, err)
+	}
+	afterFeb, err := tasks.SetTaskStatus(monthEnd.ID, owner.ID, "done", time.Date(2030, 2, 28, 0, 0, 0, 0, time.UTC), nil)
+	if err != nil || afterFeb == nil || afterFeb.DueDate == nil || *afterFeb.DueDate != "2030-03-31" {
+		t.Fatalf("month end after Feb: %+v, %v", afterFeb, err)
 	}
 
 	// Updating a user writes the new values and bumps updated_at.

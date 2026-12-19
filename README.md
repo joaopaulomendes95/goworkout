@@ -98,6 +98,7 @@ npm run lint --prefix frontend            # prettier + eslint
 ```
 
 `make itest` talks to the database configured in `backend/.env` and removes the users it creates.
+CI runs it against its own PostgreSQL service.
 
 ---
 
@@ -106,7 +107,10 @@ npm run lint --prefix frontend            # prettier + eslint
 The two halves deploy separately. The browser only talks to the frontend, and the frontend's
 Node server talks to the API, so a split deployment needs no CORS setup and no token in browser
 JavaScript. Set `API_URL` (frontend) to the API's public URL and `ALLOWED_ORIGIN`
-(backend) to the frontend's public URL.
+(backend) to the frontend's public URL. The API accepts the browser address from the frontend
+only when the request comes from a trusted proxy range (loopback and private networks by
+default); set `TRUSTED_PROXY_CIDRS` to the frontend's egress range when it is not private so
+login rate limits follow each browser.
 
 ### Backend alone
 

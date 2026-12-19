@@ -3,34 +3,41 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 )
 
-var ErrInvalidReference = errors.New("invalid project or label")
+var (
+	ErrInvalidReference = errors.New("invalid project or label")
+	ErrDueDateMismatch  = errors.New("task changed; reload and try again")
+)
 
 type Task struct {
-	ID          int        `json:"id"`
-	UserID      int        `json:"user_id"`
-	ProjectID   *int       `json:"project_id"`
-	Title       string     `json:"title"`
-	Description string     `json:"description"`
-	Status      string     `json:"status"`
-	Priority    string     `json:"priority"`
-	DueDate     *string    `json:"due_date"`
-	Recurrence  string     `json:"recurrence"`
-	CompletedAt *time.Time `json:"completed_at"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	LabelIDs    []int      `json:"label_ids"`
+	ID          int     `json:"id"`
+	UserID      int     `json:"user_id"`
+	ProjectID   *int    `json:"project_id"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	Status      string  `json:"status"`
+	Priority    string  `json:"priority"`
+	DueDate     *string `json:"due_date"`
+	Recurrence  string  `json:"recurrence"`
+	// RecurrenceDay keeps a monthly task's intended day of month across short months.
+	RecurrenceDay *int       `json:"-"`
+	CompletedAt   *time.Time `json:"completed_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	LabelIDs      []int      `json:"label_ids"`
 }
 
 type TaskStore interface {
-	GetTasksForUser(userID, limit int) ([]Task, error)
+	GetTasksForUser(userID, limit, offset int) ([]Task, error)
 	GetTaskByID(id, userID int) (*Task, error)
 	CreateTask(*Task) (*Task, error)
 	UpdateTask(*Task) error
 	DeleteTask(id, userID int) error
-	SetTaskStatus(id, userID int, status string) (*Task, error)
+	SetTaskStatus(id, userID int, status string, today time.Time, expectedDueDate *string) (*Task, error)
 }
 
 type PostgresTaskStore struct {
@@ -43,7 +50,7 @@ func NewPostgresTaskStore(db *sql.DB) *PostgresTaskStore {
 
 const taskColumns = `
 	id, user_id, project_id, title, description, status, priority,
-	to_char(due_date, 'YYYY-MM-DD'), recurrence, completed_at, created_at, updated_at`
+	to_char(due_date, 'YYYY-MM-DD'), recurrence, recurrence_day, completed_at, created_at, updated_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -53,6 +60,7 @@ func scanTask(scanner rowScanner) (*Task, error) {
 	var task Task
 	var projectID sql.NullInt64
 	var dueDate sql.NullString
+	var recurrenceDay sql.NullInt64
 	var completedAt sql.NullTime
 	err := scanner.Scan(
 		&task.ID,
@@ -64,6 +72,7 @@ func scanTask(scanner rowScanner) (*Task, error) {
 		&task.Priority,
 		&dueDate,
 		&task.Recurrence,
+		&recurrenceDay,
 		&completedAt,
 		&task.CreatedAt,
 		&task.UpdatedAt,
@@ -78,6 +87,10 @@ func scanTask(scanner rowScanner) (*Task, error) {
 	if dueDate.Valid {
 		v := dueDate.String
 		task.DueDate = &v
+	}
+	if recurrenceDay.Valid {
+		v := int(recurrenceDay.Int64)
+		task.RecurrenceDay = &v
 	}
 	if completedAt.Valid {
 		v := completedAt.Time
@@ -96,6 +109,17 @@ func dateParam(value *string) any {
 		return nil
 	}
 	return parsed
+}
+
+func recurrenceDayParam(recurrence string, dueDate *string) any {
+	if recurrence != "monthly" || dueDate == nil || *dueDate == "" {
+		return nil
+	}
+	parsed, err := time.Parse("2006-01-02", *dueDate)
+	if err != nil {
+		return nil
+	}
+	return parsed.Day()
 }
 
 func checkProject(tx *sql.Tx, projectID *int, userID int) error {
@@ -147,16 +171,21 @@ func (s *PostgresTaskStore) attachLabels(userID int, tasks []Task) error {
 		return nil
 	}
 	byID := make(map[int]int, len(tasks))
+	placeholders := make([]string, len(tasks))
+	args := make([]any, 1, len(tasks)+1)
+	args[0] = userID
 	for i := range tasks {
 		byID[tasks[i].ID] = i
+		placeholders[i] = fmt.Sprintf("$%d", i+2)
+		args = append(args, tasks[i].ID)
 	}
 	rows, err := s.db.Query(
 		`SELECT tl.task_id, tl.label_id
 		 FROM task_labels tl
 		 JOIN tasks t ON t.id = tl.task_id
-		 WHERE t.user_id = $1
+		 WHERE t.user_id = $1 AND tl.task_id IN (`+strings.Join(placeholders, ", ")+`)
 		 ORDER BY tl.label_id`,
-		userID,
+		args...,
 	)
 	if err != nil {
 		return err
@@ -174,9 +203,12 @@ func (s *PostgresTaskStore) attachLabels(userID int, tasks []Task) error {
 	return rows.Err()
 }
 
-func (s *PostgresTaskStore) GetTasksForUser(userID, limit int) ([]Task, error) {
+func (s *PostgresTaskStore) GetTasksForUser(userID, limit, offset int) ([]Task, error) {
 	if limit <= 0 {
 		limit = 500
+	}
+	if offset < 0 {
+		offset = 0
 	}
 	rows, err := s.db.Query(
 		`SELECT `+taskColumns+`
@@ -188,9 +220,10 @@ func (s *PostgresTaskStore) GetTasksForUser(userID, limit int) ([]Task, error) {
 		   CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
 		   created_at DESC,
 		   id DESC
-		 LIMIT $2`,
+		 LIMIT $2 OFFSET $3`,
 		userID,
 		limit,
+		offset,
 	)
 	if err != nil {
 		return nil, err
@@ -267,8 +300,8 @@ func (s *PostgresTaskStore) CreateTask(task *Task) (*Task, error) {
 		projectID = *task.ProjectID
 	}
 	err = tx.QueryRow(
-		`INSERT INTO tasks (user_id, project_id, title, description, status, priority, due_date, recurrence)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`INSERT INTO tasks (user_id, project_id, title, description, status, priority, due_date, recurrence, recurrence_day)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		 RETURNING id, created_at, updated_at`,
 		task.UserID,
 		projectID,
@@ -278,6 +311,7 @@ func (s *PostgresTaskStore) CreateTask(task *Task) (*Task, error) {
 		task.Priority,
 		dateParam(task.DueDate),
 		task.Recurrence,
+		recurrenceDayParam(task.Recurrence, task.DueDate),
 	).Scan(&task.ID, &task.CreatedAt, &task.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -310,13 +344,14 @@ func (s *PostgresTaskStore) UpdateTask(task *Task) error {
 	result, err := tx.Exec(
 		`UPDATE tasks
 		 SET title = $1, description = $2, priority = $3, due_date = $4,
-		     recurrence = $5, project_id = $6, updated_at = CURRENT_TIMESTAMP
-		 WHERE id = $7 AND user_id = $8`,
+		     recurrence = $5, recurrence_day = $6, project_id = $7, updated_at = CURRENT_TIMESTAMP
+		 WHERE id = $8 AND user_id = $9`,
 		task.Title,
 		task.Description,
 		task.Priority,
 		dateParam(task.DueDate),
 		task.Recurrence,
+		recurrenceDayParam(task.Recurrence, task.DueDate),
 		projectID,
 		task.ID,
 		task.UserID,
@@ -352,7 +387,7 @@ func (s *PostgresTaskStore) DeleteTask(id, userID int) error {
 	return nil
 }
 
-func nextDueDate(current sql.NullString, recurrence string, now time.Time) string {
+func nextDueDate(current sql.NullString, recurrence string, recurrenceDay sql.NullInt64, now time.Time) string {
 	base := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	if current.Valid {
 		if parsed, err := time.Parse("2006-01-02", current.String); err == nil && !parsed.Before(base) {
@@ -368,6 +403,9 @@ func nextDueDate(current sql.NullString, recurrence string, now time.Time) strin
 		next := time.Date(base.Year(), base.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 		lastDay := time.Date(next.Year(), next.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
 		day := base.Day()
+		if recurrenceDay.Valid && recurrenceDay.Int64 >= 1 && recurrenceDay.Int64 <= 31 {
+			day = int(recurrenceDay.Int64)
+		}
 		if day > lastDay {
 			day = lastDay
 		}
@@ -376,23 +414,29 @@ func nextDueDate(current sql.NullString, recurrence string, now time.Time) strin
 	return base.Format("2006-01-02")
 }
 
-// SetTaskStatus updates a task status. Completing a recurring task advances its due date and
-// keeps it open so there is always one next occurrence to do.
-func (s *PostgresTaskStore) SetTaskStatus(id, userID int, status string) (*Task, error) {
+// SetTaskStatus updates a task status. Completing a recurring task advances its due date from
+// today and keeps it open so there is always one next occurrence to do. expectedDueDate, when
+// non-nil, rejects a stale completion whose due date changed in the meantime.
+func (s *PostgresTaskStore) SetTaskStatus(id, userID int, status string, today time.Time, expectedDueDate *string) (*Task, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
 
+	if today.IsZero() {
+		today = time.Now().UTC()
+	}
+
 	var recurrence string
+	var recurrenceDay sql.NullInt64
 	var dueDate sql.NullString
 	err = tx.QueryRow(
-		`SELECT recurrence, to_char(due_date, 'YYYY-MM-DD')
+		`SELECT recurrence, recurrence_day, to_char(due_date, 'YYYY-MM-DD')
 		 FROM tasks WHERE id = $1 AND user_id = $2 FOR UPDATE`,
 		id,
 		userID,
-	).Scan(&recurrence, &dueDate)
+	).Scan(&recurrence, &recurrenceDay, &dueDate)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -400,8 +444,18 @@ func (s *PostgresTaskStore) SetTaskStatus(id, userID int, status string) (*Task,
 		return nil, err
 	}
 
+	if expectedDueDate != nil {
+		actual := ""
+		if dueDate.Valid {
+			actual = dueDate.String
+		}
+		if strings.TrimSpace(*expectedDueDate) != actual {
+			return nil, ErrDueDateMismatch
+		}
+	}
+
 	if status == "done" && recurrence != "none" {
-		next := nextDueDate(dueDate, recurrence, time.Now().UTC())
+		next := nextDueDate(dueDate, recurrence, recurrenceDay, today)
 		_, err = tx.Exec(
 			`UPDATE tasks
 			 SET due_date = $1, status = 'todo', completed_at = NULL, updated_at = CURRENT_TIMESTAMP

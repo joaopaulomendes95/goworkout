@@ -106,11 +106,14 @@
 				<form {...option.form}>
 					<input {...option.form.fields.id.as('hidden', String(task.id))} />
 					<input {...option.form.fields.status.as('hidden', option.value)} />
+					<input {...option.form.fields.today.as('hidden', today)} />
+					<input {...option.form.fields.expected_due_date.as('hidden', task.due_date ?? '')} />
 					<button
 						type="submit"
+						disabled={option.form.pending > 0}
 						aria-pressed={task.status === option.value}
 						class={cn(
-							'rounded-md px-2 py-1 text-xs font-medium transition-colors',
+							'rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50',
 							task.status === option.value
 								? 'bg-card text-foreground shadow-xs'
 								: 'text-muted-foreground hover:text-foreground'

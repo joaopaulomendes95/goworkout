@@ -49,7 +49,8 @@ func (h *TokenAPI) HandleCreateToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.loginLimiter.OnLimit(w, r, strings.ToLower(strings.TrimSpace(req.Username))) {
+	req.Username = strings.TrimSpace(req.Username)
+	if h.loginLimiter.OnLimit(w, r, strings.ToLower(req.Username)) {
 		utils.WriteJSON(w, http.StatusTooManyRequests, utils.Envelope{"error": "too many login attempts; try again in a minute"})
 		return
 	}

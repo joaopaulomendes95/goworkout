@@ -49,9 +49,8 @@ export const updateProfile = form<UpdateProfileInput, { ok: true }>(
 		const body = await response.json().catch(() => ({}));
 		if (body.user) getRequestEvent().locals.user = body.user as BackendUser;
 
-		// Refresh the profile query so the rendered values use the saved row.
-		await getProfile().refresh();
-
+		// Let the form's default refreshAll rerun the layout load too, so the sidebar
+		// shows the saved username and email.
 		return { ok: true };
 	}
 );

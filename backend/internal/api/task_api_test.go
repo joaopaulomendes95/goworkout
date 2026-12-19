@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/joaopaulomendes95/goworkout/internal/middleware"
@@ -22,10 +23,16 @@ type fakeTaskStore struct {
 	created   *store.Task
 	updated   *store.Task
 	status    string
+	today     time.Time
+	expected  *string
+	limit     int
+	offset    int
 	deletedID int
 }
 
-func (f *fakeTaskStore) GetTasksForUser(int, int) ([]store.Task, error) {
+func (f *fakeTaskStore) GetTasksForUser(userID, limit, offset int) ([]store.Task, error) {
+	f.limit = limit
+	f.offset = offset
 	return f.tasks, f.err
 }
 
@@ -61,11 +68,18 @@ func (f *fakeTaskStore) DeleteTask(id, userID int) error {
 	return f.err
 }
 
-func (f *fakeTaskStore) SetTaskStatus(id, userID int, status string) (*store.Task, error) {
+func (f *fakeTaskStore) SetTaskStatus(
+	id, userID int,
+	status string,
+	today time.Time,
+	expectedDueDate *string,
+) (*store.Task, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	f.status = status
+	f.today = today
+	f.expected = expectedDueDate
 	return f.task, nil
 }
 
@@ -83,6 +97,24 @@ func TestTaskLimitFromRequest(t *testing.T) {
 	for _, tc := range tests {
 		req := httptest.NewRequest(http.MethodGet, "/tasks"+tc.query, nil)
 		if got := taskLimitFromRequest(req); got != tc.want {
+			t.Errorf("%q: got %d, want %d", tc.query, got, tc.want)
+		}
+	}
+}
+
+func TestTaskOffsetFromRequest(t *testing.T) {
+	tests := []struct {
+		query string
+		want  int
+	}{
+		{"", 0},
+		{"?offset=25", 25},
+		{"?offset=-1", 0},
+		{"?offset=abc", 0},
+	}
+	for _, tc := range tests {
+		req := httptest.NewRequest(http.MethodGet, "/tasks"+tc.query, nil)
+		if got := taskOffsetFromRequest(req); got != tc.want {
 			t.Errorf("%q: got %d, want %d", tc.query, got, tc.want)
 		}
 	}
@@ -179,6 +211,21 @@ func TestUpdateTaskHandler(t *testing.T) {
 	}
 }
 
+func TestGetTasksHandlerPassesPage(t *testing.T) {
+	fs := &fakeTaskStore{}
+	h := NewTaskAPI(fs, log.New(io.Discard, "", 0))
+	req := httptest.NewRequest(http.MethodGet, "/tasks?limit=20&offset=40", nil)
+	req = middleware.SetUser(req, &store.User{ID: 1})
+	rec := httptest.NewRecorder()
+	h.HandleGetTasks(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200", rec.Code)
+	}
+	if fs.limit != 20 || fs.offset != 40 {
+		t.Fatalf("got limit=%d offset=%d, want 20 and 40", fs.limit, fs.offset)
+	}
+}
+
 func TestSetTaskStatusHandler(t *testing.T) {
 	logger := log.New(io.Discard, "", 0)
 	task := &store.Task{ID: 1, UserID: 1, Title: "task", Status: "todo"}
@@ -207,5 +254,37 @@ func TestSetTaskStatusHandler(t *testing.T) {
 	fs.err = sql.ErrNoRows
 	if got := do(`{"status":"doing"}`); got != http.StatusNotFound {
 		t.Fatalf("store not found: got %d, want 404", got)
+	}
+}
+
+func TestSetTaskStatusValidatesDateAndConflict(t *testing.T) {
+	fs := &fakeTaskStore{task: &store.Task{ID: 1, UserID: 1, Title: "task", Status: "todo"}}
+	h := NewTaskAPI(fs, log.New(io.Discard, "", 0))
+	router := chi.NewRouter()
+	router.Patch("/tasks/{id}/status", h.HandleSetTaskStatus)
+
+	do := func(body string) int {
+		req := httptest.NewRequest(http.MethodPatch, "/tasks/1/status", strings.NewReader(body))
+		req = middleware.SetUser(req, &store.User{ID: 1})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if got := do(`{"status":"done","today":"2026-06-02","expected_due_date":""}`); got != http.StatusOK {
+		t.Fatalf("valid status: got %d, want 200", got)
+	}
+	if fs.today.Format("2006-01-02") != "2026-06-02" || fs.expected == nil || *fs.expected != "" {
+		t.Fatalf("got today=%v expected=%v", fs.today, fs.expected)
+	}
+	if got := do(`{"status":"done","today":"tomorrow"}`); got != http.StatusBadRequest {
+		t.Fatalf("bad today: got %d, want 400", got)
+	}
+	if got := do(`{"status":"done","expected_due_date":"tomorrow"}`); got != http.StatusBadRequest {
+		t.Fatalf("bad expected due date: got %d, want 400", got)
+	}
+	fs.err = store.ErrDueDateMismatch
+	if got := do(`{"status":"done","expected_due_date":"2026-06-02"}`); got != http.StatusConflict {
+		t.Fatalf("stale due date: got %d, want 409", got)
 	}
 }

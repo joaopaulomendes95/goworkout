@@ -11,8 +11,7 @@ import (
 
 // A password to be set into hash, or matched with a hash
 type password struct {
-	plainText *string
-	hash      []byte
+	hash []byte
 }
 
 // Set plain text password to hash password
@@ -22,7 +21,6 @@ func (p *password) Set(plainTextPassword string) error {
 		return err
 	}
 
-	p.plainText = &plainTextPassword
 	p.hash = hash
 	return nil
 }
@@ -112,7 +110,7 @@ func (s *PostgresUserStore) GetUserByUsername(username string) (*User, error) {
 	}
 
 	query := `
-	SELECT id, username, email, password_hash, bio, created_at, updated_at
+	SELECT id, username, email, password_hash, COALESCE(bio, ''), created_at, updated_at
 	FROM users
 	WHERE username = $1
 	`
@@ -156,7 +154,7 @@ func (s *PostgresUserStore) GetUserToken(scope, plainTextPassword string) (*User
 	tokenHash := sha256.Sum256([]byte(plainTextPassword))
 
 	query := `
-	SELECT u.id, u.username, u.email, u.password_hash, u.bio, u.created_at, u.updated_at
+	SELECT u.id, u.username, u.email, u.password_hash, COALESCE(u.bio, ''), u.created_at, u.updated_at
 	FROM users u
 	INNER JOIN tokens t ON t.user_id = u.id
 	WHERE t.hash = $1 AND t.scope = $2 AND t.expiry > $3

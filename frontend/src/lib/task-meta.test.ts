@@ -7,6 +7,7 @@ import {
 	isOverdue,
 	isUpcoming,
 	isValidDateString,
+	localDateFromISO,
 	todayISO
 } from './task-meta.ts';
 
@@ -32,4 +33,11 @@ test('classifies due dates against today', () => {
 	assert.equal(isUpcoming(null, today), false);
 	assert.equal(addDays(today, 7), '2026-12-25');
 	assert.match(todayISO(), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('uses the local calendar day, not UTC', () => {
+	assert.equal(todayISO(new Date(2026, 5, 2, 0, 30)), '2026-06-02');
+	assert.equal(todayISO(new Date(2026, 5, 2, 23, 30)), '2026-06-02');
+	const local = new Date(2026, 5, 2, 23, 30);
+	assert.equal(localDateFromISO(local.toISOString()), '2026-06-02');
 });
